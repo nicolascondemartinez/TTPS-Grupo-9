@@ -2,21 +2,25 @@
 
 - El administrativo carga los datos crudos que llegan de Corea: el estudio pasa de "En viaje a Corea" a
   "En análisis por bioinformática" y se avisa a todos los bioinformáticos.
+- El bioinformático ve la bandeja (Pompe urgente primero y después el más viejo primero), elige un análisis y lo
+  toma: el estudio pasa a "En análisis de un bioinformático".
 """
 import string
 import uuid
+from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.core.almacenamiento import service as almacenamiento
+from src.core.almacenamiento.service import ArchivoLeido
 from src.core.avisos.mail_service import MailSender
 from src.core.avisos.service import notificar_rol
 from src.core.common.errors import ApiError
 from src.core.common.validation import validar_uuid
 from src.core.enums import EstadoEstudio, RolUsuario, TipoAviso
 from src.core.estudios.service import cambiar_estado_estudio
-from src.core.models import Estudio, Usuario
+from src.core.models import Analisis, Estudio, EstudioHistorialEstado, Usuario
 
 TOPE_DATOS_CRUDOS = 5 * 1024 * 1024  # bytes: los archivos van a la base, así que se pone un tope
 _PERMITIDOS = string.ascii_letters.encode() + b"\r\n"  # cualquier letra (A-Z) y saltos de línea
@@ -72,3 +76,76 @@ def cargar_resultado(session: Session, estudio_id: str, administrativo: Usuario,
                   estudio_id=estudio.id, mail=mail)
     session.commit()
     return estudio
+
+
+# --- Bandeja y toma del análisis (bioinformático) ---
+
+def _entrada_a_la_bandeja():
+    """Cuándo entró el estudio a "En análisis por bioinformática". Toma la última vez: un re-análisis vuelve a entrar."""
+    return (
+        select(func.max(EstudioHistorialEstado.created_at))
+        .where(EstudioHistorialEstado.estudio_id == Analisis.estudio_id,
+               EstudioHistorialEstado.estado_nuevo == EstadoEstudio.en_analisis_bioinformatica)
+        .correlate(Analisis)
+        .scalar_subquery()
+    )
+
+
+def listar_disponibles(session: Session) -> list[tuple[Analisis, datetime]]:
+    """Análisis que nadie tomó, con la fecha desde la que están disponibles. Primero los Pompe urgentes y después
+    el resto; en cada grupo, el más viejo primero (para que no queden olvidados)."""
+    desde = _entrada_a_la_bandeja().label("disponible_desde")
+    consulta = (
+        select(Analisis, desde)
+        .join(Estudio, Estudio.id == Analisis.estudio_id)
+        .where(Estudio.estado == EstadoEstudio.en_analisis_bioinformatica,
+               Analisis.bioinformatico_id.is_(None), Analisis.resultado.is_(None))
+        .order_by(Estudio.es_pompe_urgente.desc(), desde, Analisis.numero)
+    )
+    return [(analisis, fecha) for analisis, fecha in session.execute(consulta)]
+
+
+def listar_mios(session: Session, bioinformatico: Usuario) -> list[Analisis]:
+    """Análisis que el bioinformático tomó y todavía no terminó."""
+    consulta = (
+        select(Analisis)
+        .where(Analisis.bioinformatico_id == bioinformatico.id, Analisis.resultado.is_(None))
+        .order_by(Analisis.tomado_at)
+    )
+    return list(session.scalars(consulta))
+
+
+def tomar_analisis(session: Session, analisis_id: str, bioinformatico: Usuario) -> Analisis:
+    """El bioinformático elige un análisis de la bandeja y lo toma. Si dos lo toman a la vez, gana el primero
+    y el segundo recibe ANALISIS_YA_TOMADO (la fila del estudio se traba hasta el commit)."""
+    analisis = session.get(Analisis, uuid.UUID(analisis_id)) if validar_uuid(analisis_id) else None
+    if analisis is None:
+        raise ApiError(404, "ANALISIS_NO_ENCONTRADO", "El análisis no existe")
+    estudio = session.scalars(
+        select(Estudio).where(Estudio.id == analisis.estudio_id).with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
+    session.refresh(analisis)  # por si otro lo tomó mientras esperábamos el bloqueo
+
+    if analisis.bioinformatico_id is not None or analisis.resultado is not None:
+        raise ApiError(409, "ANALISIS_YA_TOMADO", "El análisis ya fue tomado")
+    if estudio.estado != EstadoEstudio.en_analisis_bioinformatica:
+        raise ApiError(409, "ESTADO_INVALIDO", "El estudio no está disponible para analizar")
+
+    analisis.bioinformatico_id = bioinformatico.id
+    analisis.tomado_at = datetime.now(timezone.utc)
+    cambiar_estado_estudio(session, estudio, EstadoEstudio.en_analisis_de_un_bioinformatico, bioinformatico.id)
+    session.commit()
+    return analisis
+
+
+def obtener_datos_crudos(session: Session, estudio_id: str, bioinformatico: Usuario) -> ArchivoLeido:
+    """Solo para el bioinformático que tiene tomado el análisis en curso del estudio. Si no, 404."""
+    estudio = _obtener_estudio(session, estudio_id)
+    en_curso = session.scalar(
+        select(Analisis.id).where(Analisis.estudio_id == estudio.id, Analisis.bioinformatico_id == bioinformatico.id,
+                                  Analisis.resultado.is_(None)).limit(1)
+    )
+    if en_curso is None or not estudio.datos_crudos_url:
+        raise ApiError(404, "DATOS_CRUDOS_NO_ENCONTRADOS", "No hay datos crudos disponibles para este estudio")
+    return almacenamiento.leer(session, estudio.datos_crudos_url)
