@@ -1,0 +1,29 @@
+"""Análisis y resultados: el administrativo carga los datos crudos de Corea."""
+from flask import Blueprint, g, request
+
+from src.core.analisis import service as analisis_service
+from src.core.avisos.mail_service import get_mail_sender
+from src.core.common.errors import ApiError
+from src.core.database import get_db
+from src.web.security import require_permission
+from src.web.views.analisis_view import pendientes_de_resultado_view, resultado_cargado_view
+
+bp = Blueprint("analisis", __name__)
+
+
+@bp.get("/resultados/pendientes")
+@require_permission("resultado_cargar")
+def pendientes_de_resultado():
+    return pendientes_de_resultado_view(analisis_service.listar_pendientes_de_resultado(get_db()))
+
+
+@bp.post("/estudios/<estudio_id>/resultado")
+@require_permission("resultado_cargar")
+def cargar_resultado(estudio_id):
+    """Multipart con el campo "archivo" (.txt con los datos crudos)."""
+    archivo = request.files.get("archivo")
+    if archivo is None:
+        raise ApiError(400, "ARCHIVO_REQUERIDO", "Falta el archivo con los datos crudos")
+    contenido = archivo.read(analisis_service.TOPE_DATOS_CRUDOS + 1)  # uno de más para detectar que se pasó
+    estudio = analisis_service.cargar_resultado(get_db(), estudio_id, g.usuario, contenido, get_mail_sender())
+    return resultado_cargado_view(estudio), 201
