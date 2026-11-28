@@ -7,7 +7,7 @@ from sqlalchemy import text
 from src.core.almacenamiento import service as almacenamiento
 from src.core.enums import EstadoEstudio, OrigenGen, RolUsuario, TipoSospecha
 from src.core.estudios.service import cambiar_estado_estudio
-from src.core.models import Analisis, AnalisisGen, Estudio, Gen, Medico, Paciente, Patologia
+from src.core.models import Analisis, AnalisisGen, AnalisisPatologia, Estudio, Gen, Medico, Paciente, Patologia
 
 DATOS = b"ACGTTGCA\nTTAGCGCG\n"
 EN_ANALISIS = (EstadoEstudio.en_analisis_bioinformatica, EstadoEstudio.en_analisis_de_un_bioinformatico)
@@ -44,6 +44,7 @@ def crear_estudio_en(db, crear_usuario):
         analisis = Analisis(estudio_id=estudio.id, numero=1)
         db.add(analisis)
         db.flush()
+        db.add(AnalisisPatologia(analisis_id=analisis.id, patologia_id=patologia.id))
         gen = Gen(simbolo=f"GEN{n}")
         db.add(gen)
         db.flush()

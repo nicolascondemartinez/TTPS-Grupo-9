@@ -90,7 +90,7 @@ PERMISOS_POR_ROL: dict[RolUsuario, list[str]] = {
         "analisis_listar",
         "analisis_tomar",
         "aviso_listar",
-        "datos_crudos_descargar"
+        "datos_crudos_descargar",
         "estudio_ver",
     ],
     RolUsuario.transportista: [
