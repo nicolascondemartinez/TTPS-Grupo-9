@@ -87,3 +87,27 @@ def ubicacion_muestra_view(data: dict) -> dict:
             for p in data["paradas"]
         ],
     }
+
+    def lote_view(lote, estado_fedex: str | None = None) -> dict:
+    return {
+        "id": str(lote.id),
+        "estado": lote.estado.value,
+        "es_urgente": lote.es_urgente,
+        "cantidad_muestras": len(lote.estudios),
+        "estudio_ids": [str(e.id) for e in lote.estudios],
+        "tiene_csv": bool(lote.csv_url),
+        "tiene_autorizacion_pdf": bool(lote.autorizacion_pdf_url),
+        "sellado_at": lote.sellado_at.isoformat() if lote.sellado_at else None,
+        "retiro_programado_at": lote.retiro_programado_at.isoformat() if lote.retiro_programado_at else None,
+        "fedex_url_seguimiento": lote.fedex_url_seguimiento,
+        "es_mock_fedex": bool(lote.fedex_url_seguimiento and lote.fedex_url_seguimiento.startswith("mock://")),
+        "estado_fedex": estado_fedex,
+        "created_at": lote.created_at.isoformat() if lote.created_at else None,
+    }
+
+    def lotes_listado_view(data: dict) -> dict:
+    return {
+        "muestras_esperando": data["muestras_esperando"],
+        "tamano_lote": data["tamano_lote"],
+        "lotes": [lote_view(lote) for lote in data["lotes"]],
+    }
