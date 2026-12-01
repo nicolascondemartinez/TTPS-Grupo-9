@@ -10,6 +10,7 @@ from src.adapters.recorridos import CentroParaOrdenar, Recorridos, get_recorrido
 from src.core.common.errors import ApiError
 from src.core.enums import EstadoEstudio, EstadoTurno
 from src.core.estudios.service import cambiar_estado_estudio
+from src.core.logistica.lotes import intentar_armar_lotes
 from src.core.models import (
     CentroExtraccion,
     Estudio,
@@ -232,6 +233,7 @@ def registrar_llegada_laboratorio_central(session: Session, transportista_id: uu
             usuario_id=transportista_id,
         )
 
+    intentar_armar_lotes(session)
     session.commit()
     return orden
 
