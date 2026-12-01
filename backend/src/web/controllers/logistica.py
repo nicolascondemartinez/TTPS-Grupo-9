@@ -2,7 +2,7 @@
 import hmac
 import os
 import uuid
-from datetime import date
+from datetime import date, datetime
 
 from flask import Blueprint, g, request
 
