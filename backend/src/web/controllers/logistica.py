@@ -4,7 +4,7 @@ import os
 import uuid
 from datetime import date, datetime
 
-from flask import Blueprint, g, request
+from flask import Blueprint, g, request, Response
 
 from src.core.auth import service as auth_service
 from src.core.common.errors import ApiError, validation_error
@@ -12,8 +12,11 @@ from src.core.common.validation import validar_uuid
 from src.core.database import get_db
 from src.core.enums import AlcanceSesion
 from src.core.logistica import service as logistica_service
+from src.core.logistica import lotes as lotes_service
 from src.web.security import require_permission
 from src.web.views.logistica_view import (
+    lote_view,
+    lotes_listado_view,
     orden_del_dia_view,
     orden_entregada_view,
     orden_generada_view,
@@ -100,3 +103,67 @@ def ver_ubicacion_muestra(estudio_id: str):
         get_db(), _parsear_uuid(estudio_id, "estudio_id")
     )
     return ubicacion_muestra_view(data)
+
+@bp.get("/lotes")
+@require_permission("lote_listar")
+def listar_lotes():
+    """Lista los lotes hacia Corea y cuántas muestras esperan armado de lote."""
+    return lotes_listado_view(lotes_service.listar_lotes(get_db()))
+
+
+@bp.get("/lotes/<lote_id>/csv")
+@require_permission("lote_listar")
+def descargar_csv_lote(lote_id: str):
+    archivo = lotes_service.leer_documento_lote(get_db(), _parsear_uuid(lote_id, "lote_id"), "csv")
+    return Response(
+        archivo.contenido,
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{archivo.nombre}"'},
+    )
+
+
+@bp.get("/lotes/<lote_id>/autorizacion.pdf")
+@require_permission("lote_listar")
+def descargar_pdf_ministerio(lote_id: str):
+    archivo = lotes_service.leer_documento_lote(get_db(), _parsear_uuid(lote_id, "lote_id"), "pdf")
+    return Response(
+        archivo.contenido,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{archivo.nombre}"'},
+    )
+
+
+@bp.post("/lotes/<lote_id>/programar-retiro")
+@require_permission("lote_programar_retiro")
+def programar_retiro(lote_id: str):
+    """Programa el retiro del lote con FedEx (lunes a viernes de 9 a 18 hs, sin feriados)."""
+    datos = request.get_json(silent=True) or {}
+    fecha_raw = datos.get("fecha_hora")
+    if not isinstance(fecha_raw, str):
+        raise validation_error([{"campo": "fecha_hora", "problema": "Indicá la fecha y hora de retiro en formato ISO 8601"}])
+    try:
+        fecha_hora = datetime.fromisoformat(fecha_raw)
+    except ValueError:
+        raise validation_error([{"campo": "fecha_hora", "problema": "Formato de fecha y hora inválido"}])
+
+    lote = lotes_service.programar_retiro_fedex(
+        get_db(),
+        _parsear_uuid(lote_id, "lote_id"),
+        fecha_hora,
+        lugar=datos.get("lugar"),
+    )
+    return lote_view(lote, estado_fedex="PROGRAMADO")
+
+
+@bp.post("/lotes/<lote_id>/sincronizar-fedex")
+@require_permission("lote_listar")
+def sincronizar_fedex(lote_id: str):
+    """Consulta el estado del retiro en FedEx y actualiza el lote/estudios a `en_viaje_a_corea` si fue retirado."""
+    datos = request.get_json(silent=True) or {}
+    forzar_mock = bool(datos.get("forzar_mock", False))
+    lote, estado_fedex = lotes_service.sincronizar_retiro_fedex(
+        get_db(),
+        _parsear_uuid(lote_id, "lote_id"),
+        forzar_mock=forzar_mock,
+    )
+    return lote_view(lote, estado_fedex=estado_fedex)
