@@ -158,7 +158,7 @@ export default function Lotes() {
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {l.estado === 'esperando_retiro' && !l.retiro_programado_at && (
             <Boton variante="secundario" disabled={procesando} onClick={() => setLoteAProgramar(l)}>
-              Programar FedEx
+              Programar retiro (FedEx)
             </Boton>
           )}
           {l.estado === 'esperando_retiro' && l.retiro_programado_at && (

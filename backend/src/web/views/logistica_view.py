@@ -88,7 +88,7 @@ def ubicacion_muestra_view(data: dict) -> dict:
         ],
     }
 
-    def lote_view(lote, estado_fedex: str | None = None) -> dict:
+def lote_view(lote, estado_fedex: str | None = None) -> dict:
     return {
         "id": str(lote.id),
         "estado": lote.estado.value,
@@ -105,7 +105,7 @@ def ubicacion_muestra_view(data: dict) -> dict:
         "created_at": lote.created_at.isoformat() if lote.created_at else None,
     }
 
-    def lotes_listado_view(data: dict) -> dict:
+def lotes_listado_view(data: dict) -> dict:
     return {
         "muestras_esperando": data["muestras_esperando"],
         "tamano_lote": data["tamano_lote"],
