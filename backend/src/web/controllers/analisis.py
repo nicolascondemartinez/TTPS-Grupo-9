@@ -8,8 +8,9 @@ from src.core.avisos.mail_service import get_mail_sender
 from src.core.common.errors import ApiError
 from src.core.database import get_db
 from src.web.security import require_permission
-from src.web.views.analisis_view import (disponibles_view, mios_view, pendientes_de_resultado_view,
-                                         resultado_cargado_view, tomado_view)
+from src.web.views.analisis_view import (confirmado_view, disponibles_view, mios_view,
+                                         pendientes_de_resultado_view, resultado_cargado_view, tomado_view,
+                                         variantes_del_gen_view)
 
 bp = Blueprint("analisis", __name__)
 
@@ -56,3 +57,28 @@ def datos_crudos(estudio_id):
     archivo = analisis_service.obtener_datos_crudos(get_db(), estudio_id, g.usuario)
     return send_file(io.BytesIO(archivo.contenido), mimetype=archivo.tipo, as_attachment=True,
                      download_name=archivo.nombre)
+
+
+@bp.get("/analisis/<analisis_id>/genes/<gen_id>/variantes")
+@require_permission("analisis_cargar")
+def variantes_del_gen(analisis_id, gen_id):
+    variantes, registradas = analisis_service.listar_variantes_del_gen(get_db(), analisis_id, gen_id, g.usuario)
+    return variantes_del_gen_view(variantes, registradas)
+
+
+@bp.put("/analisis/<analisis_id>/genes/<gen_id>/variantes")
+@require_permission("analisis_cargar")
+def registrar_variantes(analisis_id, gen_id):
+    """Body: {"variantes": ["GLA:c.644A>G", ...]}. Lista vacía = el gen no tiene variantes."""
+    datos = request.get_json(silent=True) or {}
+    codigos = datos.get("variantes")
+    if not isinstance(codigos, list) or not all(isinstance(c, str) for c in codigos):
+        raise ApiError(400, "DATOS_INVALIDOS", "variantes debe ser una lista de códigos")
+    analisis_service.registrar_variantes_de_gen(get_db(), analisis_id, gen_id, codigos, g.usuario)
+    return "", 204
+
+
+@bp.post("/analisis/<analisis_id>/confirmar")
+@require_permission("analisis_cargar")
+def confirmar(analisis_id):
+    return confirmado_view(analisis_service.confirmar_analisis(get_db(), analisis_id, g.usuario))

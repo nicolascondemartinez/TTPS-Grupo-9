@@ -9,18 +9,20 @@ import string
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from src.adapters import AdaptadorError
+from src.adapters.bioinformatica import Variante, get_bioinformatica
 from src.core.almacenamiento import service as almacenamiento
 from src.core.almacenamiento.service import ArchivoLeido
 from src.core.avisos.mail_service import MailSender
 from src.core.avisos.service import notificar_rol
-from src.core.common.errors import ApiError
+from src.core.common.errors import ApiError, validation_error
 from src.core.common.validation import validar_uuid
-from src.core.enums import EstadoEstudio, RolUsuario, TipoAviso
+from src.core.enums import ClasificacionVariante, EstadoEstudio, ResultadoAnalisis, RolUsuario, TipoAviso
 from src.core.estudios.service import cambiar_estado_estudio
-from src.core.models import Analisis, Estudio, EstudioHistorialEstado, Usuario
+from src.core.models import Analisis, AnalisisVariante, Estudio, EstudioHistorialEstado, Gen, Usuario
 
 TOPE_DATOS_CRUDOS = 5 * 1024 * 1024  # bytes: los archivos van a la base, así que se pone un tope
 _PERMITIDOS = string.ascii_letters.encode() + b"\r\n"  # cualquier letra (A-Z) y saltos de línea
@@ -149,3 +151,89 @@ def obtener_datos_crudos(session: Session, estudio_id: str, bioinformatico: Usua
     if en_curso is None or not estudio.datos_crudos_url:
         raise ApiError(404, "DATOS_CRUDOS_NO_ENCONTRADOS", "No hay datos crudos disponibles para este estudio")
     return almacenamiento.leer(session, estudio.datos_crudos_url)
+
+
+# --- Carga de variantes y confirmación (bioinformático) ---
+
+def _cargar_analisis_propio(session: Session, analisis_id: str, bioinformatico: Usuario) -> Analisis:
+    """El análisis tiene que ser del bioinformático; si no, 404 (igual que los datos crudos)."""
+    analisis = session.get(Analisis, uuid.UUID(analisis_id)) if validar_uuid(analisis_id) else None
+    if analisis is None or analisis.bioinformatico_id != bioinformatico.id:
+        raise ApiError(404, "ANALISIS_NO_ENCONTRADO", "El análisis no existe")
+    return analisis
+
+
+def _gen_pedido(analisis: Analisis, gen_id: str) -> Gen:
+    for ag in analisis.genes:
+        if str(ag.gen_id) == gen_id:
+            return ag.gen
+    raise ApiError(404, "GEN_NO_ENCONTRADO", "El gen no fue pedido en este análisis")
+
+
+def _variantes_del_modulo(simbolo: str) -> dict[str, Variante]:
+    try:
+        return {str(v.codigo): v for v in get_bioinformatica().variantes_por_gen(simbolo)}
+    except AdaptadorError as e:
+        raise ApiError(503, "BIOINFORMATICA_NO_DISPONIBLE",
+                       "No pudimos consultar las variantes del gen. Reintentá en unos minutos.",
+                       {"motivo": e.mensaje})
+
+
+def _bloquear_en_curso(session: Session, analisis: Analisis) -> None:
+    """Traba el estudio y revisa que el análisis siga abierto (sin confirmar)."""
+    estudio = session.scalars(
+        select(Estudio).where(Estudio.id == analisis.estudio_id).with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
+    session.refresh(analisis)
+    if analisis.resultado is not None:
+        raise ApiError(409, "ANALISIS_YA_CONFIRMADO", "El análisis ya fue confirmado")
+    if estudio.estado != EstadoEstudio.en_analisis_de_un_bioinformatico:
+        raise ApiError(409, "ESTADO_INVALIDO", "El estudio no está en análisis de un bioinformático")
+
+
+def listar_variantes_del_gen(session, analisis_id, gen_id, bioinformatico) -> tuple[list[Variante], set[str]]:
+    analisis = _cargar_analisis_propio(session, analisis_id, bioinformatico)
+    gen = _gen_pedido(analisis, gen_id)
+    registradas = {v.variante_codigo for v in analisis.variantes if v.gen_id == gen.id}
+    return list(_variantes_del_modulo(gen.simbolo).values()), registradas
+
+
+def registrar_variantes_de_gen(session: Session, analisis_id: str, gen_id: str, codigos: list[str],
+                               bioinformatico: Usuario) -> list[AnalisisVariante]:
+    """Reemplaza las variantes registradas para ese gen. Lista vacía = el gen no tiene variantes.
+    La clasificación la pone el módulo 5, no el usuario."""
+    analisis = _cargar_analisis_propio(session, analisis_id, bioinformatico)
+    gen = _gen_pedido(analisis, gen_id)
+    codigos = list(dict.fromkeys(codigos))  # sin repetidos, conserva el orden
+    disponibles = _variantes_del_modulo(gen.simbolo)  # antes de trabar: no se espera a la red con la fila tomada
+    problemas = [{"campo": f"variantes[{i}]", "problema": "la variante no existe para este gen"}
+                 for i, c in enumerate(codigos) if c not in disponibles]
+    if problemas:
+        raise validation_error(problemas)
+
+    _bloquear_en_curso(session, analisis)
+    session.execute(delete(AnalisisVariante).where(
+        AnalisisVariante.analisis_id == analisis.id, AnalisisVariante.gen_id == gen.id))
+    nuevas = [AnalisisVariante(analisis_id=analisis.id, gen_id=gen.id, variante_codigo=c,
+                               clasificacion=disponibles[c].clasificacion)
+              for c in codigos]
+    session.add_all(nuevas)
+    session.commit()
+    session.expire(analisis, ["variantes"])
+    return nuevas
+
+
+def confirmar_analisis(session: Session, analisis_id: str, bioinformatico: Usuario) -> Analisis:
+    """Cierra la carga: los genes sin variantes registradas quedan como sin variantes. Positivo si hay alguna
+    patogénica en cualquier gen. No finaliza el estudio: eso lo hace el informe."""
+    analisis = _cargar_analisis_propio(session, analisis_id, bioinformatico)
+    _bloquear_en_curso(session, analisis)
+    hay_patogenica = session.scalar(
+        select(AnalisisVariante.id).where(
+            AnalisisVariante.analisis_id == analisis.id,
+            AnalisisVariante.clasificacion == ClasificacionVariante.patogenica).limit(1)
+    ) is not None
+    analisis.resultado = ResultadoAnalisis.positivo if hay_patogenica else ResultadoAnalisis.negativo
+    session.commit()
+    return analisis

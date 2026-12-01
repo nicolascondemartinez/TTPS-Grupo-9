@@ -37,8 +37,25 @@ def disponibles_view(filas) -> dict:
     return {"analisis": [{**_analisis_view(a), "disponible_desde": desde.isoformat()} for a, desde in filas]}
 
 
+def _genes_view(analisis) -> list[dict]:
+    """Genes pedidos en el análisis y cuántas variantes lleva registradas cada uno (0 = sin variantes)."""
+    registradas: dict = {}
+    for v in analisis.variantes:
+        registradas[v.gen_id] = registradas.get(v.gen_id, 0) + 1
+    return [
+        {
+            "gen_id": str(ag.gen_id),
+            "simbolo": ag.gen.simbolo,
+            "origen": ag.origen.value,
+            "variantes_registradas": registradas.get(ag.gen_id, 0),
+        }
+        for ag in sorted(analisis.genes, key=lambda ag: ag.gen.simbolo)
+    ]
+
+
 def mios_view(analisis_tomados) -> dict:
-    return {"analisis": [{**_analisis_view(a), "tomado_at": a.tomado_at.isoformat()} for a in analisis_tomados]}
+    return {"analisis": [{**_analisis_view(a), "tomado_at": a.tomado_at.isoformat(), "genes": _genes_view(a)}
+                         for a in analisis_tomados]}
 
 
 def tomado_view(analisis) -> dict:
@@ -47,4 +64,27 @@ def tomado_view(analisis) -> dict:
         "estudio_id": str(analisis.estudio_id),
         "estado": analisis.estudio.estado.value,
         "tomado_at": analisis.tomado_at.isoformat(),
+    }
+
+
+def variantes_del_gen_view(variantes, registradas) -> dict:
+    """variantes: las del módulo 5; registradas: códigos ya guardados en este análisis."""
+    return {
+        "variantes": [
+            {
+                "codigo": str(v.codigo),
+                "nombre": v.nombre,
+                "clasificacion": v.clasificacion.value,
+                "registrada": str(v.codigo) in registradas,
+            }
+            for v in variantes
+        ]
+    }
+
+
+def confirmado_view(analisis) -> dict:
+    return {
+        "analisis_id": str(analisis.id),
+        "estudio_id": str(analisis.estudio_id),
+        "resultado": analisis.resultado.value,
     }
