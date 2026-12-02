@@ -111,3 +111,33 @@ def lotes_listado_view(data: dict) -> dict:
         "tamano_lote": data["tamano_lote"],
         "lotes": [lote_view(lote) for lote in data["lotes"]],
     }
+
+def panel_logistica_view(data: dict) -> dict:
+    return {
+        "fecha": data["fecha"].isoformat(),
+        "listos_para_retirar": data["listos_para_retirar"],
+        "ordenes_del_dia": [
+            {
+                "id": str(o["id"]),
+                "fecha": o["fecha"].isoformat(),
+                "provincia": o["provincia"],
+                "transportista": o["transportista"],
+                "paradas_totales": o["paradas_totales"],
+                "paradas_recogidas": o["paradas_recogidas"],
+                "llegada_central_at": o["llegada_central_at"].isoformat() if o["llegada_central_at"] else None,
+            }
+            for o in data["ordenes_del_dia"]
+        ],
+        "estudios_en_transito": [
+            {
+                "estudio_id": str(e["estudio_id"]),
+                "paciente": e["paciente"],
+                "dni": e["dni"],
+                "es_pompe_urgente": e["es_pompe_urgente"],
+                "centro": e["centro"],
+                "provincia": e["provincia"],
+                "transportista": e["transportista"],
+            }
+            for e in data["estudios_en_transito"]
+        ],
+    }

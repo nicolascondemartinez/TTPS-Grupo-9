@@ -22,6 +22,7 @@ from src.web.views.logistica_view import (
     orden_generada_view,
     parada_recogida_view,
     ubicacion_muestra_view,
+    panel_logistica_view,
 )
 bp = Blueprint("logistica", __name__)
 
@@ -167,3 +168,10 @@ def sincronizar_fedex(lote_id: str):
         forzar_mock=forzar_mock,
     )
     return lote_view(lote, estado_fedex=estado_fedex)
+
+@bp.get("/logistica/seguimiento")
+@require_permission("estudio_ubicacion_ver")
+def ver_panel_logistica():
+    """Devuelve muestras listas para retirar, órdenes del día de hoy y estudios en tránsito."""
+    return panel_logistica_view(logistica_service.obtener_panel_logistica(get_db()))
+    
