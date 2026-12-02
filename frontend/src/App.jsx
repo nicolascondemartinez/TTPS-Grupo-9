@@ -22,6 +22,7 @@ import OrdenDelDia from './pages/transportista/OrdenDelDia.jsx'
 import Transportistas from './pages/administrativo/Transportistas.jsx'
 import FormularioTransportista from './pages/administrativo/FormularioTransportista.jsx'
 import Lotes from './pages/administrativo/Lotes.jsx'
+import LogisticaAdmin from './pages/administrativo/Logistica.jsx'
 
 // Lleva a cada usuario a la primera pantalla de su rol (solo se renderiza con sesión: lo garantiza RutaProtegida).
 function Inicio() {
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="/paciente/turno" element={<Turno />} />
           <Route path="/administrativo/presupuestos" element={<Presupuestos />} />
           <Route path="/administrativo/lotes" element={<Lotes />} />
+          <Route path="/administrativo/logistica" element={<LogisticaAdmin />} />
           <Route path="/administrativo/transportistas" element={<Transportistas />} />
           <Route path="/administrativo/transportistas/nuevo" element={<FormularioTransportista />} />
           <Route path="/gerente/patologias/nueva" element={<FormularioPatologia />} />

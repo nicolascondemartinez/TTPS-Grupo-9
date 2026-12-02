@@ -10,22 +10,22 @@ import { mensajeDeError } from '../pages/acceso/errores.js'
  * Muestra en un mapa la ubicación actual (GPS simulado) del transportista y el recorrido
  * de un estudio en estado `en_camino_laboratorio_central`.
  */
-export default function SeguimientoMuestra({ estudioId, titulo = 'Ubicación de la muestra' }) {
+export default function SeguimientoMuestra({ estudioId, titulo = 'Ubicación de la muestra', onCerrar = null }) {
   const [datos, setDatos] = useState(null)
-  const [estado, setEstado] = useState('cargando') // cargando | listo | error
+  const [actualizando, setActualizando] = useState(false)
   const [error, setError] = useState('')
 
   const cargar = useCallback(async () => {
     if (!estudioId) return
-    setEstado('cargando')
+    setActualizando(true)
     setError('')
     try {
       const res = await api.get(`/estudios/${estudioId}/ubicacion`)
       setDatos(res)
-      setEstado('listo')
     } catch (e) {
       setError(mensajeDeError(e))
-      setEstado('error')
+    } finally {
+      setActualizando(false)
     }
   }, [estudioId])
 
@@ -54,10 +54,10 @@ export default function SeguimientoMuestra({ estudioId, titulo = 'Ubicación de 
       }
       filo
     >
-      {estado === 'cargando' && <p role="status">Consultando ubicación del transportista…</p>}
-      {estado === 'error' && <p role="alert" style={{ color: '#9F1239' }}>{error}</p>}
+      {!datos && actualizando && <p role="status">Consultando ubicación del transportista…</p>}
+      {error && <p role="alert" style={{ color: '#9F1239' }}>{error}</p>}
 
-      {estado === 'listo' && datos && (
+      {datos && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <Mapa
             centros={centrosMapa}
@@ -74,9 +74,16 @@ export default function SeguimientoMuestra({ estudioId, titulo = 'Ubicación de 
                 </Chip>
               ))}
             </div>
-            <Boton variante="secundario" onClick={cargar}>
-              Actualizar ubicación
-            </Boton>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <Boton variante="secundario" disabled={actualizando} onClick={cargar}>
+                {actualizando ? 'Actualizando…' : 'Actualizar ubicación'}
+              </Boton>
+              {onCerrar && (
+                <Boton variante="ghost" onClick={onCerrar}>
+                  Cerrar mapa
+                </Boton>
+              )}
+            </div>
           </div>
         </div>
       )}

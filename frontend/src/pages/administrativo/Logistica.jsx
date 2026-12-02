@@ -19,6 +19,7 @@ export default function Logistica() {
   const [generando, setGenerando] = useState(false)
   const [busqueda, setBusqueda] = useState('')
   const [estudioSeleccionado, setEstudioSeleccionado] = useState(null)
+  const alternarEstudio = (estudio) => {setEstudioSeleccionado((actual) => (actual?.id === estudio.id ? null : estudio))}
 
   const cargar = useCallback(async () => {
     setEstadoCarga('cargando')
@@ -109,18 +110,21 @@ export default function Logistica() {
     {
       clave: 'acciones',
       titulo: <span className="sr-only">Acciones</span>,
-      render: (e) => (
-        <Boton
-          variante="secundario"
-          onClick={(ev) => {
-            ev.stopPropagation()
-            setEstudioSeleccionado(e)
-          }}
-        >
-          Ver en mapa
-        </Boton>
-      ),
-    },
+      render: (e) => {
+        const abierto = estudioSeleccionado?.id === e.id
+        return (
+          <Boton
+            variante={abierto ? 'ghost' : 'secundario'}
+            onClick={(ev) => {
+              ev.stopPropagation()
+              alternarEstudio(e)
+            }}
+          >
+            {abierto ? 'Ocultar mapa' : 'Ver en mapa'}
+          </Boton>
+        )
+      }
+    }
   ]
 
   return (
@@ -134,7 +138,7 @@ export default function Logistica() {
         <>
           <Tarjeta
             titulo="Orden del día"
-            subtitulo={`Muestras listas para retirar sin asignar: ${panel.listos_para_retirar}. Se agrupan por provincia y se optimiza el recorrido en días hábiles.`}
+            subtitulo={`Muestras listas para retirar sin asignar: ${panel.listos_para_retirar}`}
             filo
           >
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
@@ -176,7 +180,7 @@ export default function Logistica() {
               columnas={columnasTransito}
               filas={estudiosFiltrados}
               seleccionadaId={estudioSeleccionado?.id}
-              onSeleccionar={(fila) => setEstudioSeleccionado(fila)}
+              onSeleccionar={alternarEstudio}
               vacio="No hay muestras en camino al laboratorio central en este momento."
             />
 
@@ -184,6 +188,7 @@ export default function Logistica() {
               <SeguimientoMuestra
                 estudioId={estudioSeleccionado.estudio_id}
                 titulo={`Seguimiento — ${estudioSeleccionado.paciente} (DNI ${estudioSeleccionado.dni})`}
+                onCerrar={() => setEstudioSeleccionado(null)}
               />
             )}
           </div>
