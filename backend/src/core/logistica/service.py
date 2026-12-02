@@ -233,6 +233,7 @@ def registrar_llegada_laboratorio_central(session: Session, transportista_id: uu
             usuario_id=transportista_id,
         )
 
+    session.flush()
     intentar_armar_lotes(session)
     session.commit()
     return orden

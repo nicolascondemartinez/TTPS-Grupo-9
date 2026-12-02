@@ -3,7 +3,7 @@ import csv
 import io
 import os
 import uuid
-from datetime import datetime, time, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -148,7 +148,7 @@ def programar_retiro_fedex(
 
     _validar_horario_retiro(session, fecha_hora)
 
-    direccion = (lugar or os.environ.get("LABORATORIO_CENTRAL_DIRECCION") or DIRECCION_CENTRAL_DEFECTO).strip()
+    direccion = (lugar or "").strip() or (os.environ.get("LABORATORIO_CENTRAL_DIRECCION") or "").strip() or DIRECCION_CENTRAL_DEFECTO
     fedex = fedex or get_fedex()
     retiro = fedex.programar_retiro(direccion, fecha_hora)
 
