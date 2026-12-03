@@ -23,7 +23,9 @@ from src.web.views.logistica_view import (
     parada_recogida_view,
     ubicacion_muestra_view,
     panel_logistica_view,
+    remuestreo_view,
 )
+from src.core.avisos.mail_service import get_mail_sender
 bp = Blueprint("logistica", __name__)
 
 def _parsear_uuid(valor: str, campo: str) -> uuid.UUID:
@@ -175,3 +177,15 @@ def ver_panel_logistica():
     """Devuelve muestras listas para retirar, órdenes del día de hoy y estudios en tránsito."""
     return panel_logistica_view(logistica_service.obtener_panel_logistica(get_db()))
     
+@bp.post("/estudios/<estudio_id>/remuestreo")
+@require_permission("remuestreo_notificar")
+def solicitar_remuestreo(estudio_id: str):
+    """Notifica remuestreo por ADN desnaturalizado desde Corea y devuelve el estudio a Pagado."""
+    
+    estudio = lotes_service.notificar_remuestreo(
+        get_db(),
+        _parsear_uuid(estudio_id, "estudio_id"),
+        g.usuario,
+        mail=get_mail_sender(),
+    )
+    return remuestreo_view(estudio)

@@ -141,3 +141,10 @@ def panel_logistica_view(data: dict) -> dict:
             for e in data["estudios_en_transito"]
         ],
     }
+
+def remuestreo_view(estudio) -> dict:
+    return {
+        "estudio_id": str(estudio.id),
+        "estado": estudio.estado.value,
+        "lote_id": str(estudio.lote_id) if estudio.lote_id else None,
+    }

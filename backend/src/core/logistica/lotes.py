@@ -12,7 +12,7 @@ from src.adapters.fedex import FedEx, get_fedex
 from src.adapters.ministerio_salud import MinisterioSalud, get_ministerio_salud
 from src.core.almacenamiento import service as almacenamiento
 from src.core.common.errors import ApiError
-from src.core.enums import EstadoEstudio, EstadoLote
+from src.core.enums import EstadoEstudio, EstadoLote, TipoAviso
 from src.core.estudios.service import cambiar_estado_estudio
 from src.core.models import Estudio, Lote, Paciente, Usuario
 from src.core.turnos.calendario import (
@@ -22,6 +22,8 @@ from src.core.turnos.calendario import (
     es_dia_habil,
     feriados_entre,
 )
+from src.core.avisos import service as avisos_service
+from src.core.avisos.mail_service import MailSender
 
 TAMANO_LOTE = 10
 DIRECCION_CENTRAL_DEFECTO = "Laboratorio Central, La Plata, Buenos Aires"
@@ -225,3 +227,40 @@ def leer_documento_lote(session: Session, lote_id: uuid.UUID, tipo: str) -> alma
     if not ruta:
         raise ApiError(404, "DOCUMENTO_NO_DISPONIBLE", "El lote todavía no tiene ese documento")
     return almacenamiento.leer(session, ruta)
+
+def notificar_remuestreo(session: Session,estudio_id: uuid.UUID, administrativo: Usuario, mail: MailSender | None = None) -> Estudio:
+    """Cuando Corea informa que la muestra llegó desnaturalizada, se desvincula el estudio del lote anterior, 
+    se notifica al paciente, y lo devuelve al estado "pagado" para repetir la extracción sin cargo"""
+
+    estudio = session.scalars(
+        select(Estudio).where(Estudio.id == estudio_id).with_for_update()
+    ).first()
+    if estudio is None:
+        raise ApiError(404, "ESTUDIO_NO_ENCONTRADO", "El estudio no existe")
+    if estudio.estado != EstadoEstudio.en_viaje_a_corea:
+        raise ApiError(
+            409,
+            "ESTADO_INVALIDO",
+            "Solo se puede solicitar remuestreo de un estudio que se encuentra en viaje a Corea",
+        )
+
+    estudio.lote_id = None
+    cambiar_estado_estudio(session, estudio, EstadoEstudio.pagado, usuario_id=administrativo.id)
+
+    usuario_paciente = session.get(Usuario, estudio.paciente_id)
+    if usuario_paciente is not None:
+        avisos_service.notificar(
+            session,
+            usuario_paciente,
+            TipoAviso.remuestreo,
+            "Se requiere una nueva muestra de sangre (extracción sin costo)",
+            (
+                "La muestra enviada no pudo procesarse."
+                "Por esto mismo tu estudio volvió al estado Pagado para que puedas sacar un nuevo turno de extracción sin cargo adicional."
+            ),
+            estudio_id=estudio.id,
+            mail=mail,
+        )
+
+    session.commit()
+    return estudio
