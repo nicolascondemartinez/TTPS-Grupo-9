@@ -37,7 +37,12 @@ def es_dia_habil(session: Session, fecha: date) -> bool:
 def _estudios_pendientes_con_centro(session: Session) -> list[tuple[Estudio, CentroExtraccion]]:
     """Obtiene los estudios listos para retirar aún sin parada asignada junto al centro de su turno asistido."""
 
-    ya_asignados = select(ParadaEstudio.estudio_id)
+    #Se buscan estudios que no hayan sido recogidos actualmente (incluye remuestreos)
+    ya_asignados = (
+        select(ParadaEstudio.estudio_id)
+        .join(OrdenParada, OrdenParada.id == ParadaEstudio.parada_id)
+        .where(OrdenParada.recogida_at.is_(None))
+    )
     estudios = list(
         session.scalars(
             select(Estudio).where(
