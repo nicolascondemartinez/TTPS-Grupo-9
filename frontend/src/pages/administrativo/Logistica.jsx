@@ -65,7 +65,7 @@ export default function Logistica() {
       return (
         e.paciente.toLowerCase().includes(q) ||
         e.dni.toLowerCase().includes(q) ||
-        e.estudio_id.toLowerCase().includes(q) ||
+        (q.length > 8 ? e.estudio_id.toLowerCase().includes(q) : e.estudio_id.slice(0, 8).toLowerCase().includes(q)) ||
         e.provincia.toLowerCase().includes(q)
       )
     })
@@ -98,7 +98,7 @@ export default function Logistica() {
       titulo: 'Estudio',
       render: (e) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <strong>{e.estudio_id.slice(0, 8).toUpperCase()}</strong>
+          <strong title={e.estudio_id}>{e.estudio_id.slice(0, 8).toUpperCase()}</strong>
           {e.es_pompe_urgente && <Chip tipo="error">Pompe urgente</Chip>}
         </div>
       ),
@@ -164,7 +164,7 @@ export default function Logistica() {
           />
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ maxWidth: '380px' }}>
+            <div style={{ maxWidth: '480px' }}>
               <Campo
                 etiqueta="Buscar estudio en tránsito"
                 etiquetaOculta
@@ -175,14 +175,16 @@ export default function Logistica() {
               />
             </div>
 
-            <Tabla
-              titulo="Muestras en camino al laboratorio central"
-              columnas={columnasTransito}
-              filas={estudiosFiltrados}
-              seleccionadaId={estudioSeleccionado?.id}
-              onSeleccionar={alternarEstudio}
-              vacio="No hay muestras en camino al laboratorio central en este momento."
-            />
+            <div className="tabla-scroll">
+              <Tabla
+                titulo="Muestras en camino al laboratorio central"
+                columnas={columnasTransito}
+                filas={estudiosFiltrados}
+                seleccionadaId={estudioSeleccionado?.id}
+                onSeleccionar={alternarEstudio}
+                vacio="No hay muestras en camino al laboratorio central en este momento."
+              />
+            </div>
 
             {estudioSeleccionado && (
               <SeguimientoMuestra
