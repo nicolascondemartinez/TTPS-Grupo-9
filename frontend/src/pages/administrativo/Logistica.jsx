@@ -21,21 +21,38 @@ export default function Logistica() {
   const [estudioSeleccionado, setEstudioSeleccionado] = useState(null)
   const alternarEstudio = (estudio) => {setEstudioSeleccionado((actual) => (actual?.id === estudio.id ? null : estudio))}
 
-  const cargar = useCallback(async () => {
-    setEstadoCarga('cargando')
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setEstadoCarga('cargando')
     setError('')
     try {
       const data = await api.get('/logistica/seguimiento')
       setPanel(data)
+      // Si el estudio con el mapa abierto ya llegó a central, se cierra el mapa
+      setEstudioSeleccionado((actual) =>
+        actual && data.estudios_en_transito.some((e) => e.estudio_id === actual.id) ? actual : null
+      )
       setEstadoCarga('listo')
     } catch (e) {
-      setError(mensajeDeError(e))
-      setEstadoCarga('error')
+      if (!silencioso) {
+        setError(mensajeDeError(e))
+        setEstadoCarga('error')
+      }
     }
   }, [])
 
   useEffect(() => {
     cargar()
+    const intervalo = setInterval(() => cargar(true), 15000) //cada 15 segundos se consultan los envíos en segundo plano
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') cargar(true)
+    }
+    window.addEventListener('focus', alVolver)
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      clearInterval(intervalo)
+      window.removeEventListener('focus', alVolver)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
   }, [cargar])
 
   const generarOrdenes = async () => {
@@ -49,7 +66,7 @@ export default function Logistica() {
       } else {
         notificar(`Se generaron ${cantidad} orden(es) del día`)
       }
-      await cargar()
+      await cargar(true)
     } catch (e) {
       notificar(mensajeDeError(e), 'error')
     } finally {
