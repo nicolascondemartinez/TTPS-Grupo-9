@@ -4,6 +4,7 @@
 Reglas (de la entrevista con el cliente):
 - Precio fijo, no editable: USD 500 hasta 5 genes y USD 30 por cada gen adicional.
 - El administrativo emite el presupuesto; el paciente lo ve y paga en un solo pago (simulado).
+- Puede usar un cupón de descuento del módulo 3 (ver cupones.py).
 - Sin pago no hay turno: al pagar, el estudio pasa de Creado a Pagado.
 - Cada pago queda en el registro financiero (MovimientoFinanciero) para el tablero futuro.
 """
@@ -14,13 +15,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.core.avisos.mail_service import MailSender
+from src.adapters.cupones import Cupones
 from src.core.avisos.service import notificar
 from src.core.common.errors import ApiError
 from src.core.common.validation import validar_uuid
 from src.core.enums import ConceptoPago, EstadoEstudio, OrigenPago, RolUsuario, TipoAviso
 from src.core.estudios.service import cambiar_estado_estudio
 from src.core.models import Estudio, MovimientoFinanciero, Presupuesto, Usuario
-
+from src.core.pagos.cupones import CuponAplicado, canjear_cupon, validar_cupon
 
 PRECIO_BASE = Decimal("500.00")
 GENES_INCLUIDOS = 5
@@ -124,23 +126,45 @@ def obtener_presupuesto(session: Session, estudio_id: str, usuario: Usuario) -> 
 
 # --- Pago particular ---
 
-def pagar_particular(session: Session, estudio_id: str, paciente: Usuario, mail: MailSender) -> tuple[MovimientoFinanciero, Estudio]:
-    """Pago simulado del total, en un solo pago. Registra el movimiento y pasa el estudio a Pagado."""
-    estudio = obtener_estudio(session, estudio_id, paciente, bloquear=True)
+def _presupuesto_a_pagar(session: Session, estudio: Estudio) -> Presupuesto:
     if estudio.estado != EstadoEstudio.creado:
         raise ApiError(409, "ESTADO_INVALIDO", "El estudio no está pendiente de pago")
     presupuesto = _presupuesto_de(session, estudio)
     if presupuesto is None:
         raise ApiError(409, "PRESUPUESTO_NO_EMITIDO", "El estudio todavía no tiene presupuesto")
+    return presupuesto
 
-    movimiento = MovimientoFinanciero(
-        estudio_id=estudio.id, origen=OrigenPago.paciente, concepto=ConceptoPago.estudio,
-        monto=presupuesto.monto_total, registrado_por_id=paciente.id,
-    )
-    session.add(movimiento)
+
+def ver_descuento(session: Session, estudio_id: str, paciente: Usuario, codigo: str, cupones: Cupones) -> CuponAplicado:
+    """Antes de pagar: cuánto descuenta el cupón. No lo usa todavía."""
+    estudio = obtener_estudio(session, estudio_id, paciente)
+    presupuesto = _presupuesto_a_pagar(session, estudio)
+    return validar_cupon(cupones, paciente, codigo, presupuesto.monto_total)
+
+
+def pagar_particular(session: Session, estudio_id: str, paciente: Usuario, mail: MailSender,
+                     codigo_cupon: str | None = None, cupones: Cupones | None = None) -> tuple[Estudio, Decimal, Decimal]:
+    """Pago simulado del total, en un solo pago y con un cupón opcional. Registra el movimiento y pasa
+    el estudio a Pagado. Devuelve el estudio, lo que pagó y lo que le descontó el cupón."""
+    estudio = obtener_estudio(session, estudio_id, paciente, bloquear=True)
+    presupuesto = _presupuesto_a_pagar(session, estudio)
+
+    monto, descuento, cupon = presupuesto.monto_total, Decimal("0"), None
+    if codigo_cupon:
+        aplicado = validar_cupon(cupones, paciente, codigo_cupon, presupuesto.monto_total)
+        # el canje va antes que todo lo demás: si el módulo 3 lo rechaza, no se registra el pago
+        cupon = canjear_cupon(session, cupones, paciente, estudio, aplicado.codigo)
+        monto, descuento = aplicado.monto_a_pagar, aplicado.descuento
+
+    if monto > 0:  # con un cupón del 100 % no entra plata, así que no hay movimiento
+        session.add(MovimientoFinanciero(
+            estudio_id=estudio.id, origen=OrigenPago.paciente, concepto=ConceptoPago.estudio,
+            monto=monto, monto_descuento=descuento, cupon_id=cupon.id if cupon else None,
+            registrado_por_id=paciente.id,
+        ))
     cambiar_estado_estudio(session, estudio, EstadoEstudio.pagado, paciente.id)
     notificar(session, paciente, TipoAviso.puede_sacar_turno, "Pago registrado",
     "Ya podés sacar el turno para la extracción de sangre.", estudio_id=estudio.id, mail=mail)
     session.commit()
 
-    return movimiento, estudio
+    return estudio, monto, descuento
