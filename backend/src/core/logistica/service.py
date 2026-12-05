@@ -10,12 +10,14 @@ from src.adapters.recorridos import CentroParaOrdenar, Recorridos, get_recorrido
 from src.core.common.errors import ApiError
 from src.core.enums import EstadoEstudio, EstadoTurno
 from src.core.estudios.service import cambiar_estado_estudio
+from src.core.logistica.lotes import intentar_armar_lotes
 from src.core.models import (
     CentroExtraccion,
     Estudio,
     Feriado,
     OrdenDelDia,
     OrdenParada,
+    Paciente,
     ParadaEstudio,
     Provincia,
     Transportista,
@@ -35,7 +37,12 @@ def es_dia_habil(session: Session, fecha: date) -> bool:
 def _estudios_pendientes_con_centro(session: Session) -> list[tuple[Estudio, CentroExtraccion]]:
     """Obtiene los estudios listos para retirar aún sin parada asignada junto al centro de su turno asistido."""
 
-    ya_asignados = select(ParadaEstudio.estudio_id)
+    #Se buscan estudios que no hayan sido recogidos actualmente (incluye remuestreos)
+    ya_asignados = (
+        select(ParadaEstudio.estudio_id)
+        .join(OrdenParada, OrdenParada.id == ParadaEstudio.parada_id)
+        .where(OrdenParada.recogida_at.is_(None))
+    )
     estudios = list(
         session.scalars(
             select(Estudio).where(
@@ -232,6 +239,8 @@ def registrar_llegada_laboratorio_central(session: Session, transportista_id: uu
             usuario_id=transportista_id,
         )
 
+    session.flush()
+    intentar_armar_lotes(session)
     session.commit()
     return orden
 
@@ -305,4 +314,89 @@ def obtener_ubicacion_muestra(session: Session, estudio_id: uuid.UUID) -> dict:
         "estudio_id": estudio.id,
         "transportista": mapa["transportista"],
         "paradas": mapa["paradas"],
+    }
+
+def obtener_panel_logistica(session: Session, fecha: date | None = None) -> dict:
+    """Resumen para el administrativo: muestras listas para retirar, ordenes del día y estudios en tránsito"""
+    
+    fecha = fecha or datetime.now(ZONA_AR).date()
+    listos = _estudios_pendientes_con_centro(session)
+
+    ordenes = list(
+        session.scalars(
+            select(OrdenDelDia)
+            .options(selectinload(OrdenDelDia.paradas))
+            .where(OrdenDelDia.fecha == fecha)
+            .order_by(OrdenDelDia.created_at.desc())
+        )
+    )
+    ordenes_resumen = []
+    for orden in ordenes:
+        transportista = session.scalar(
+            select(Transportista)
+            .options(selectinload(Transportista.usuario), selectinload(Transportista.provincia))
+            .where(Transportista.usuario_id == orden.transportista_id)
+        )
+        total_paradas = len(orden.paradas)
+        recogidas = sum(1 for p in orden.paradas if p.recogida_at is not None)
+        ordenes_resumen.append({
+            "id": orden.id,
+            "fecha": orden.fecha,
+            "provincia": transportista.provincia.nombre if transportista else "—",
+            "transportista": (
+                f"{transportista.usuario.nombre} {transportista.usuario.apellido}"
+                if transportista else "—"
+            ),
+            "paradas_totales": total_paradas,
+            "paradas_recogidas": recogidas,
+            "llegada_central_at": orden.llegada_central_at,
+        })
+
+    estudios = list(
+        session.scalars(
+            select(Estudio)
+            .where(Estudio.estado == EstadoEstudio.en_camino_laboratorio_central)
+            .order_by(Estudio.updated_at.desc())
+        )
+    )
+    en_transito = []
+    for estudio in estudios:
+        paciente = session.get(Paciente, estudio.paciente_id)
+        usuario = session.get(Usuario, estudio.paciente_id)
+        parada_estudio = session.scalar(
+            select(ParadaEstudio)
+            .join(OrdenParada, OrdenParada.id == ParadaEstudio.parada_id)
+            .join(OrdenDelDia, OrdenDelDia.id == OrdenParada.orden_id)
+            .where(ParadaEstudio.estudio_id == estudio.id)
+            .order_by(OrdenDelDia.created_at.desc())
+        )
+        centro = None
+        transportista = None
+        if parada_estudio is not None:
+            parada = session.get(OrdenParada, parada_estudio.parada_id)
+            orden = session.get(OrdenDelDia, parada.orden_id)
+            centro = session.get(CentroExtraccion, parada.centro_id)
+            transportista = session.scalar(
+                select(Transportista)
+                .options(selectinload(Transportista.usuario), selectinload(Transportista.provincia))
+                .where(Transportista.usuario_id == orden.transportista_id)
+            )
+        en_transito.append({
+            "estudio_id": estudio.id,
+            "paciente": f"{usuario.apellido}, {usuario.nombre}" if usuario else "—",
+            "dni": paciente.dni if paciente else "—",
+            "es_pompe_urgente": estudio.es_pompe_urgente,
+            "centro": centro.nombre if centro else "—",
+            "provincia": transportista.provincia.nombre if transportista else "—",
+            "transportista": (
+                f"{transportista.usuario.nombre} {transportista.usuario.apellido}"
+                if transportista else "—"
+            ),
+        })
+
+    return {
+        "fecha": fecha,
+        "listos_para_retirar": len(listos),
+        "ordenes_del_dia": ordenes_resumen,
+        "estudios_en_transito": en_transito,
     }

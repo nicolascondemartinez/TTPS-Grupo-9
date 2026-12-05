@@ -87,3 +87,64 @@ def ubicacion_muestra_view(data: dict) -> dict:
             for p in data["paradas"]
         ],
     }
+
+def lote_view(lote, estado_fedex: str | None = None) -> dict:
+    return {
+        "id": str(lote.id),
+        "estado": lote.estado.value,
+        "es_urgente": lote.es_urgente,
+        "cantidad_muestras": len(lote.estudios),
+        "estudio_ids": [str(e.id) for e in lote.estudios],
+        "tiene_csv": bool(lote.csv_url),
+        "tiene_autorizacion_pdf": bool(lote.autorizacion_pdf_url),
+        "sellado_at": lote.sellado_at.isoformat() if lote.sellado_at else None,
+        "retiro_programado_at": lote.retiro_programado_at.isoformat() if lote.retiro_programado_at else None,
+        "fedex_url_seguimiento": lote.fedex_url_seguimiento,
+        "es_mock_fedex": bool(lote.fedex_url_seguimiento and lote.fedex_url_seguimiento.startswith("mock://")),
+        "estado_fedex": estado_fedex,
+        "created_at": lote.created_at.isoformat() if lote.created_at else None,
+    }
+
+def lotes_listado_view(data: dict) -> dict:
+    return {
+        "muestras_esperando": data["muestras_esperando"],
+        "tamano_lote": data["tamano_lote"],
+        "lotes": [lote_view(lote) for lote in data["lotes"]],
+    }
+
+def panel_logistica_view(data: dict) -> dict:
+    return {
+        "fecha": data["fecha"].isoformat(),
+        "listos_para_retirar": data["listos_para_retirar"],
+        "ordenes_del_dia": [
+            {
+                "id": str(o["id"]),
+                "fecha": o["fecha"].isoformat(),
+                "provincia": o["provincia"],
+                "transportista": o["transportista"],
+                "paradas_totales": o["paradas_totales"],
+                "paradas_recogidas": o["paradas_recogidas"],
+                "llegada_central_at": o["llegada_central_at"].isoformat() if o["llegada_central_at"] else None,
+            }
+            for o in data["ordenes_del_dia"]
+        ],
+        "estudios_en_transito": [
+            {
+                "estudio_id": str(e["estudio_id"]),
+                "paciente": e["paciente"],
+                "dni": e["dni"],
+                "es_pompe_urgente": e["es_pompe_urgente"],
+                "centro": e["centro"],
+                "provincia": e["provincia"],
+                "transportista": e["transportista"],
+            }
+            for e in data["estudios_en_transito"]
+        ],
+    }
+
+def remuestreo_view(estudio) -> dict:
+    return {
+        "estudio_id": str(estudio.id),
+        "estado": estudio.estado.value,
+        "lote_id": str(estudio.lote_id) if estudio.lote_id else None,
+    }
