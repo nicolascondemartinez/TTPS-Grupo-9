@@ -201,10 +201,10 @@ def test_sin_ninguna_variante_registrada_el_resultado_es_negativo(api, bio, caso
     assert confirmar(api, bio, caso.analisis_id).get_json()["resultado"] == "negativo"
 
 
-def test_confirmar_no_cambia_el_estado_del_estudio(api, db, bio, caso):
+def test_confirmar_finaliza_el_estudio(api, db, bio, caso):
     confirmar(api, bio, caso.analisis_id)
     db.expire_all()
-    assert db.get(Estudio, caso.estudio_id).estado == EN_ANALISIS
+    assert db.get(Estudio, caso.estudio_id).estado == EstadoEstudio.finalizado
 
 
 def test_confirmar_dos_veces_da_409(api, bio, caso):
