@@ -1,13 +1,16 @@
 """Presupuesto (lo emite el administrativo) y pago particular (lo hace el paciente)."""
 import uuid
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import func, select, text
 
 from src.core.enums import ConceptoPago, EstadoEstudio, OrigenGen, OrigenPago, RolUsuario, TipoAviso, TipoSospecha
-from src.core.models import (Analisis, AnalisisGen, Aviso, Estudio, EstudioHistorialEstado, Gen, Medico,
-                             MovimientoFinanciero, Paciente, Patologia)
+from src.core.models import (Analisis, AnalisisGen, Aviso, Cupon, Estudio, EstudioHistorialEstado, Gen,
+                             GerenteMedico, Medico, MovimientoFinanciero, Paciente, Patologia)
+from src.adapters.cupones import mock as cupones_mock
+from src.adapters.cupones.mock import CuponesMock
 
 ADMINISTRATIVO = "admin@exoma.test"
 PACIENTE = "paciente@exoma.test"
@@ -19,6 +22,13 @@ def tablas_vacias(app, db):
     db.execute(text("TRUNCATE estudio, patologia, gen CASCADE"))
     db.commit()
 
+@pytest.fixture(autouse=True)
+def sin_cupones(monkeypatch):
+    # los cupones del módulo 3 se simulan en memoria: se arranca cada test sin ninguno
+    monkeypatch.setenv("CUPONES_MODE", "mock")
+    cupones_mock.reiniciar()
+    yield
+    cupones_mock.reiniciar()
 
 @pytest.fixture
 def crear_estudio(db, crear_usuario):
@@ -236,3 +246,136 @@ def test_mios_es_solo_para_pacientes(api, admin):
     r = api.get("/api/presupuestos/mios", admin)
     assert r.status_code == 403
     assert codigo_error(r) == "SOLO_PACIENTES"
+
+
+
+# ---------- Cupón de descuento ----------
+
+def cupon_para(estudio, descuento=15) -> str:
+    """Un cupón del módulo 3 ya asignado al paciente del estudio (lo que hacen el gerente y el médico)."""
+    cupones = CuponesMock()
+    [cupon] = cupones.generar_cupones(descuento)
+    cupones.asignar_a_medico(estudio.medico_id, cupon.codigo)
+    cupones.asignar_a_paciente(estudio.medico_id, estudio.paciente_id, cupon.codigo)
+    return cupon.codigo
+
+
+def validar_cupon(api, token, estudio, codigo):
+    return api.client.post(f"/api/estudios/{estudio.id}/cupon/validar", json={"codigo_cupon": codigo},
+                           headers={"Authorization": f"Bearer {token}"})
+
+
+def pagar_con_cupon(api, token, estudio, codigo):
+    return api.client.post(f"/api/estudios/{estudio.id}/pagos", json={"codigo_cupon": codigo},
+                           headers={"Authorization": f"Bearer {token}"})
+
+
+def test_validar_el_cupon_muestra_el_descuento_sin_usarlo(api, admin, crear_estudio):
+    estudio = crear_estudio(genes=8)  # USD 590
+    emitir(api, admin, estudio)
+    codigo = cupon_para(estudio, descuento=15)
+
+    r = validar_cupon(api, api.token(correo=PACIENTE), estudio, codigo)
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json() == {"codigo": codigo, "descuento_porcentaje": "15", "monto_total": "590.00",
+                            "descuento": "88.50", "monto_a_pagar": "501.50"}
+    assert CuponesMock().consultar_cupon(codigo).estado == "paciente"  # todavía no se usó
+
+
+def test_pagar_con_cupon_registra_el_descuento_y_lo_marca_usado(api, db, admin, crear_estudio):
+    estudio = crear_estudio(genes=8)
+    emitir(api, admin, estudio)
+    codigo = cupon_para(estudio, descuento=12.5)
+
+    r = pagar_con_cupon(api, api.token(correo=PACIENTE), estudio, codigo)
+    assert r.status_code == 201, r.get_json()
+    assert (r.get_json()["monto"], r.get_json()["descuento"]) == ("516.25", "73.75")
+
+    db.expire_all()
+    assert db.get(Estudio, estudio.id).estado == EstadoEstudio.pagado
+    movimiento = db.scalars(select(MovimientoFinanciero).where(MovimientoFinanciero.estudio_id == estudio.id)).one()
+    assert (movimiento.monto, movimiento.monto_descuento) == (Decimal("516.25"), Decimal("73.75"))
+    assert CuponesMock().consultar_cupon(codigo).estado == "usado"
+
+
+def test_el_cupon_se_puede_escribir_con_guiones_y_espacios(api, admin, crear_estudio):
+    estudio = crear_estudio(genes=5)
+    emitir(api, admin, estudio)
+    codigo = cupon_para(estudio)
+    escrito = f" {codigo[:4]}-{codigo[4:]} "
+
+    r = validar_cupon(api, api.token(correo=PACIENTE), estudio, escrito)
+    assert r.status_code == 200
+    assert r.get_json()["codigo"] == codigo
+
+
+def test_un_cupon_usado_no_sirve_y_no_se_registra_el_pago(api, db, admin, crear_estudio):
+    estudio = crear_estudio()
+    emitir(api, admin, estudio)
+    codigo = cupon_para(estudio)
+    CuponesMock().canjear_cupon(estudio.paciente_id, codigo)  # ya lo usó antes
+
+    r = pagar_con_cupon(api, api.token(correo=PACIENTE), estudio, codigo)
+    assert r.status_code == 409
+    assert codigo_error(r) == "CUPON_NO_DISPONIBLE"
+    db.expire_all()
+    assert db.get(Estudio, estudio.id).estado == EstadoEstudio.creado
+    assert db.scalar(select(func.count()).select_from(MovimientoFinanciero)) == 0
+
+
+def test_no_se_puede_usar_el_cupon_de_otro_paciente(api, admin, crear_estudio):
+    ajeno = crear_estudio(correo=OTRO_PACIENTE, dni="30999888")
+    estudio = crear_estudio(correo=PACIENTE, dni="30111222")
+    emitir(api, admin, estudio)
+    codigo = cupon_para(ajeno)
+
+    r = validar_cupon(api, api.token(correo=PACIENTE), estudio, codigo)
+    assert r.status_code == 404
+    assert codigo_error(r) == "CUPON_INEXISTENTE"
+
+
+def test_cupon_sin_codigo_da_400(api, admin, crear_estudio):
+    estudio = crear_estudio()
+    emitir(api, admin, estudio)
+    r = validar_cupon(api, api.token(correo=PACIENTE), estudio, "  ")
+    assert r.status_code == 400
+    assert codigo_error(r) == "VALIDACION"
+
+
+def test_con_un_cupon_del_100_no_hay_movimiento(api, db, admin, crear_estudio):
+    estudio = crear_estudio()
+    emitir(api, admin, estudio)
+    codigo = cupon_para(estudio, descuento=100)
+
+    r = pagar_con_cupon(api, api.token(correo=PACIENTE), estudio, codigo)
+    assert r.status_code == 201
+    assert r.get_json()["monto"] == "0.00"
+    db.expire_all()
+    assert db.get(Estudio, estudio.id).estado == EstadoEstudio.pagado
+    assert db.scalar(select(func.count()).select_from(MovimientoFinanciero)) == 0
+
+
+def test_la_copia_local_del_cupon_queda_usada_en_el_estudio(api, db, admin, crear_usuario, crear_estudio):
+    estudio = crear_estudio()
+    emitir(api, admin, estudio)
+    codigo = cupon_para(estudio)
+    gerente = crear_usuario(rol=RolUsuario.gerente_medico, correo="gerente@exoma.test")
+    db.add(GerenteMedico(usuario_id=gerente.id, matricula="MP-0002"))
+    db.add(Cupon(codigo_externo=codigo, descuento_porcentaje=15, gerente_id=gerente.id,
+                 medico_id=estudio.medico_id, paciente_id=estudio.paciente_id))
+    db.commit()
+
+    pagar_con_cupon(api, api.token(correo=PACIENTE), estudio, codigo)
+
+    db.expire_all()
+    cupon = db.scalars(select(Cupon).where(Cupon.codigo_externo == codigo)).one()
+    assert cupon.estudio_id == estudio.id and cupon.usado_at is not None
+    movimiento = db.scalars(select(MovimientoFinanciero)).one()
+    assert movimiento.cupon_id == cupon.id
+
+
+def test_el_administrativo_no_puede_validar_cupones(api, admin, crear_estudio):
+    estudio = crear_estudio()
+    emitir(api, admin, estudio)
+    r = validar_cupon(api, admin, estudio, "abcd1234")
+    assert r.status_code == 403
