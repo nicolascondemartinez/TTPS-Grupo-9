@@ -12,7 +12,11 @@
 .pagos__desglose dt { color: var(--texto-suave); }
 .pagos__desglose dd { margin: 0; }
 .pagos__total { border-top: 2px solid var(--tinta) !important; font-size: 17px; }
+.pagos__descuento dd { color: var(--violeta-600); }
 .pagos__total dt { color: var(--tinta); font-weight: 600; }
+
+.pagos__cupon { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.pagos__cupon .campo-grupo { flex: 1 1 220px; }
 
 @media (max-width: 820px) {
   .pagos__acciones .btn { width: 100%; min-height: 44px; }
