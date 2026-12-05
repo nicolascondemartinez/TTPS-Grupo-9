@@ -18,17 +18,25 @@ def presupuesto_view(presupuesto) -> dict:
     }
 
 
-def pago_view(movimiento, estudio) -> dict:
+def pago_view(estudio, monto, descuento) -> dict:
     return {
-        "id": str(movimiento.id),
         "estudio_id": str(estudio.id),
-        "monto": str(movimiento.monto),
-        "moneda": movimiento.moneda,
-        "concepto": movimiento.concepto.value,
-        "fecha": movimiento.created_at.isoformat(),
+        "monto": str(monto),
+        "descuento": str(descuento),
+        "moneda": "USD",
         "estado_estudio": estudio.estado.value,
     }
 
+
+def cupon_view(aplicado) -> dict:
+    """Lo que descuenta un cupón, antes de pagar."""
+    return {
+        "codigo": aplicado.codigo,
+        "descuento_porcentaje": str(aplicado.porcentaje),
+        "monto_total": str(aplicado.monto_total),
+        "descuento": str(aplicado.descuento),
+        "monto_a_pagar": str(aplicado.monto_a_pagar),
+    }
 
 def pendientes_de_presupuesto_view(pendientes, precio) -> dict:
     """pendientes: [(estudio, cantidad_de_genes)]. precio: la función que calcula el monto."""
