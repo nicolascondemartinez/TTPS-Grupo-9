@@ -68,14 +68,29 @@ export default function OrdenDelDia() {
   const paradas = orden?.paradas ?? []
   const proximaPendiente = paradas.find((p) => !p.recogido)
   const todasRecogidas = paradas.length > 0 && !proximaPendiente
-  const centrosMapa = paradas.map((p) => ({
-    id: p.centro.id,
-    nombre: `#${p.posicion} · ${p.centro.nombre}`,
-    direccion: p.centro.direccion,
-    latitud: p.centro.latitud,
-    longitud: p.centro.longitud,
-    recogido: p.recogido,
-  }))
+    const destinoCentral = orden?.destino_central
+  const centrosMapa = [
+    ...paradas.map((p) => ({
+      id: p.centro.id,
+      nombre: `#${p.posicion} · ${p.centro.nombre}`,
+      direccion: p.centro.direccion,
+      latitud: p.centro.latitud,
+      longitud: p.centro.longitud,
+      recogido: p.recogido,
+    })),
+    ...(destinoCentral
+      ? [
+          {
+            id: destinoCentral.id,
+            nombre: `#${paradas.length + 1} · ${destinoCentral.nombre} (Destino final)`,
+            direccion: destinoCentral.direccion,
+            latitud: destinoCentral.latitud,
+            longitud: destinoCentral.longitud,
+            recogido: destinoCentral.llegado,
+          },
+        ]
+      : []),
+  ]
 
   return (
     <div className="orden-movil">

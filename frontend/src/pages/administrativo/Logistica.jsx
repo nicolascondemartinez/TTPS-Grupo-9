@@ -27,10 +27,7 @@ export default function Logistica() {
     try {
       const data = await api.get('/logistica/seguimiento')
       setPanel(data)
-      // Si el estudio con el mapa abierto ya llegó a central, se cierra el mapa
-      setEstudioSeleccionado((actual) =>
-        actual && data.estudios_en_transito.some((e) => e.estudio_id === actual.id) ? actual : null
-      )
+      
       setEstadoCarga('listo')
     } catch (e) {
       if (!silencioso) {
