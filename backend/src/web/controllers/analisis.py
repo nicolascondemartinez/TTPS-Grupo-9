@@ -81,4 +81,20 @@ def registrar_variantes(analisis_id, gen_id):
 @bp.post("/analisis/<analisis_id>/confirmar")
 @require_permission("analisis_cargar")
 def confirmar(analisis_id):
-    return confirmado_view(analisis_service.confirmar_analisis(get_db(), analisis_id, g.usuario))
+    return confirmado_view(analisis_service.confirmar_analisis(get_db(), analisis_id, g.usuario, get_mail_sender()))
+
+
+@bp.get("/estudios/<estudio_id>/informe.pdf")
+@require_permission("informe_descargar")
+def informe_del_estudio(estudio_id):
+    archivo = analisis_service.obtener_informe_del_estudio(get_db(), estudio_id, g.usuario)
+    return send_file(io.BytesIO(archivo.contenido), mimetype=archivo.tipo, as_attachment=True,
+                     download_name=archivo.nombre)
+
+
+@bp.get("/analisis/<analisis_id>/informe.pdf")
+@require_permission("informe_descargar")
+def informe_del_analisis(analisis_id):
+    archivo = analisis_service.obtener_informe_del_analisis(get_db(), analisis_id, g.usuario)
+    return send_file(io.BytesIO(archivo.contenido), mimetype=archivo.tipo, as_attachment=True,
+                     download_name=archivo.nombre)

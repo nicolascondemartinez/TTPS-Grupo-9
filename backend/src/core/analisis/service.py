@@ -4,6 +4,8 @@
   "En análisis por bioinformática" y se avisa a todos los bioinformáticos.
 - El bioinformático ve la bandeja (Pompe urgente primero y después el más viejo primero), elige un análisis y lo
   toma: el estudio pasa a "En análisis de un bioinformático".
+- El bioinformático confirma el análisis: se genera el informe, el estudio pasa a Finalizado y se avisa al 
+  paciente y al médico.
 """
 import string
 import uuid
@@ -16,10 +18,13 @@ from src.adapters import AdaptadorError
 from src.adapters.bioinformatica import Variante, get_bioinformatica
 from src.core.almacenamiento import service as almacenamiento
 from src.core.almacenamiento.service import ArchivoLeido
+from src.core.analisis import informe as informe_pdf
 from src.core.avisos.mail_service import MailSender
-from src.core.avisos.service import notificar_rol
+from src.core.avisos.service import notificar, notificar_rol
+from src.core.clinico.acceso import puede_ver_paciente
 from src.core.common.errors import ApiError, validation_error
 from src.core.common.validation import validar_uuid
+from src.core.common.pdf import codigo_estudio
 from src.core.enums import ClasificacionVariante, EstadoEstudio, ResultadoAnalisis, RolUsuario, TipoAviso
 from src.core.estudios.service import cambiar_estado_estudio
 from src.core.models import Analisis, AnalisisVariante, Estudio, EstudioHistorialEstado, Gen, Usuario
@@ -224,9 +229,11 @@ def registrar_variantes_de_gen(session: Session, analisis_id: str, gen_id: str, 
     return nuevas
 
 
-def confirmar_analisis(session: Session, analisis_id: str, bioinformatico: Usuario) -> Analisis:
+def confirmar_analisis(session: Session, analisis_id: str, bioinformatico: Usuario,
+                       mail: MailSender | None = None) -> Analisis:
     """Cierra la carga: los genes sin variantes registradas quedan como sin variantes. Positivo si hay alguna
-    patogénica en cualquier gen. No finaliza el estudio: eso lo hace el informe."""
+    patogénica en cualquier gen. Genera el informe, finaliza el estudio y avisa al paciente y al médico, todo en
+    la misma transacción: si algo falla, no queda un resultado confirmado sin informe."""
     analisis = _cargar_analisis_propio(session, analisis_id, bioinformatico)
     _bloquear_en_curso(session, analisis)
     hay_patogenica = session.scalar(
@@ -235,5 +242,59 @@ def confirmar_analisis(session: Session, analisis_id: str, bioinformatico: Usuar
             AnalisisVariante.clasificacion == ClasificacionVariante.patogenica).limit(1)
     ) is not None
     analisis.resultado = ResultadoAnalisis.positivo if hay_patogenica else ResultadoAnalisis.negativo
+    _finalizar_con_informe(session, analisis, bioinformatico, mail)
     session.commit()
     return analisis
+
+
+def _finalizar_con_informe(session: Session, analisis: Analisis, bioinformatico: Usuario,
+                           mail: MailSender | None) -> None:
+    estudio, ahora = analisis.estudio, datetime.now(timezone.utc)
+    paciente, medico = estudio.paciente, estudio.medico
+    por_gen: dict = {}
+    for v in analisis.variantes:
+        por_gen.setdefault(v.gen_id, []).append(informe_pdf.VarianteInforme(v.variante_codigo, v.clasificacion))
+    datos = informe_pdf.DatosInforme(
+        estudio_id=str(estudio.id), numero_analisis=analisis.numero,
+        paciente=f"{paciente.usuario.apellido}, {paciente.usuario.nombre}", dni=paciente.dni,
+        medico=f"{medico.usuario.apellido}, {medico.usuario.nombre}", matricula=medico.matricula,
+        fecha=ahora, resultado=analisis.resultado,
+        patologias=[ap.patologia.nombre for ap in analisis.patologias],
+        genes=[informe_pdf.GenInforme(ag.gen.simbolo, ag.origen, por_gen.get(ag.gen_id, []))
+               for ag in analisis.genes],
+    )
+    codigo = codigo_estudio(str(estudio.id))
+    analisis.informe_url = almacenamiento.guardar(
+        session, informe_pdf.generar_informe(datos), "application/pdf", f"informe-{codigo}-n{analisis.numero}.pdf")
+    analisis.informe_generado_at = analisis.finalizado_at = ahora
+    cambiar_estado_estudio(session, estudio, EstadoEstudio.finalizado, bioinformatico.id)
+    for destinatario in (paciente.usuario, medico.usuario):  # sin datos clínicos: ni siquiera positivo o negativo
+        notificar(session, destinatario, TipoAviso.resultado_disponible, "Resultado de estudio disponible",
+                  f"Ya está disponible el informe del estudio {codigo}. Ingresá al sistema para descargarlo.",
+                  estudio_id=estudio.id, mail=mail)
+
+# --- Descarga del informe (paciente y médico) ---
+
+def obtener_informe_del_estudio(session: Session, estudio_id: str, usuario: Usuario) -> ArchivoLeido:
+    """El último informe del estudio (el del análisis con mayor número). Si el usuario no puede ver al paciente,
+    404 igual que si el estudio no existiera."""
+    estudio = _obtener_estudio(session, estudio_id)
+    if not puede_ver_paciente(usuario, estudio.paciente):
+        raise ApiError(404, "ESTUDIO_NO_ENCONTRADO", "El estudio no existe")
+    ultimo = session.scalars(
+        select(Analisis).where(Analisis.estudio_id == estudio.id, Analisis.informe_url.is_not(None))
+        .order_by(Analisis.numero.desc()).limit(1)
+    ).first()
+    if ultimo is None:
+        raise ApiError(404, "INFORME_NO_ENCONTRADO", "El estudio todavía no tiene informe")
+    return almacenamiento.leer(session, ultimo.informe_url)
+
+
+def obtener_informe_del_analisis(session: Session, analisis_id: str, usuario: Usuario) -> ArchivoLeido:
+    """El informe de una versión puntual (para el historial)."""
+    analisis = session.get(Analisis, uuid.UUID(analisis_id)) if validar_uuid(analisis_id) else None
+    if analisis is None or not puede_ver_paciente(usuario, analisis.estudio.paciente):
+        raise ApiError(404, "ANALISIS_NO_ENCONTRADO", "El análisis no existe")
+    if not analisis.informe_url:
+        raise ApiError(404, "INFORME_NO_ENCONTRADO", "El análisis todavía no tiene informe")
+    return almacenamiento.leer(session, analisis.informe_url)

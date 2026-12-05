@@ -87,4 +87,5 @@ def confirmado_view(analisis) -> dict:
         "analisis_id": str(analisis.id),
         "estudio_id": str(analisis.estudio_id),
         "resultado": analisis.resultado.value,
+        "estado": analisis.estudio.estado.value,
     }
