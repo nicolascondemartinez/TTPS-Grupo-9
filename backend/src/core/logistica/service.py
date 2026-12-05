@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from src.adapters.recorridos import CentroParaOrdenar, Recorridos, get_recorridos
 from src.core.common.errors import ApiError
-from src.core.enums import EstadoEstudio, EstadoTurno
+from src.core.enums import EstadoEstudio, EstadoTurno, TipoAviso
 from src.core.estudios.service import cambiar_estado_estudio
 from src.core.logistica.lotes import intentar_armar_lotes
 from src.core.models import (
@@ -24,6 +24,8 @@ from src.core.models import (
     Turno,
     Usuario,
 )
+from src.core.avisos import service as avisos_service
+from src.core.avisos.mail_service import MailSender
 
 ZONA_AR = timezone(timedelta(hours=-3))
 LABORATORIO_CENTRAL = {
@@ -81,6 +83,7 @@ def _estudios_pendientes_con_centro(session: Session) -> list[tuple[Estudio, Cen
 def generar_ordenes_del_dia( session: Session,
     fecha: date | None = None,
     adapter: Recorridos | None = None,
+    mail: MailSender | None = None,
 ) -> list[OrdenDelDia]:
     """Agrupa por provincia los estudios listos para retirar en un día hábil y crea la orden del día optimizada."""
 
@@ -139,6 +142,17 @@ def generar_ordenes_del_dia( session: Session,
             for estudio in estudios_centro:
                 session.add(ParadaEstudio(parada_id=parada.id, estudio_id=estudio.id))
 
+        usuario_transportista = session.get(Usuario, transportista.usuario_id)
+        if usuario_transportista is not None:
+            provincia = session.get(Provincia, provincia_id)
+            nombre_prov = provincia.nombre if provincia else "tu provincia"
+            total_muestras = sum(len(estudios_c) for _, estudios_c in centros_dict.values())
+            avisos_service.notificar( session, usuario_transportista, TipoAviso.orden_del_dia_asignada,
+                f"Nueva orden del día asignada ({fecha.strftime('%d/%m/%Y')})",
+                ( f"Se generó tu recorrido para {nombre_prov}: "
+                    f"{len(recorrido.paradas)} parada(s) y {total_muestras} muestra(s) para retirar."),
+                mail=mail,
+            )
         ordenes_creadas.append(orden)
 
     session.commit()

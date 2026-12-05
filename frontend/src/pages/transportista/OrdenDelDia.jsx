@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { api } from '../../api/client.js'
 import Boton from '../../components/Boton.jsx'
 import Chip from '../../components/Chip.jsx'
@@ -21,21 +21,35 @@ export default function OrdenDelDia() {
   const [ocupadoId, setOcupadoId] = useState(null)
 
   /** Carga o recarga la orden del día actual desde el backend. */
-  function cargarOrden() {
+  const cargarOrden = useCallback((silencioso = false) => {
     api.get('/transportista/orden-del-dia')
       .then((d) => {
         setOrden(d.orden)
+        setError('')
         setEstado('listo')
       })
       .catch((e) => {
-        setError(mensajeDeError(e))
-        setEstado('error')
+        if (!silencioso) {
+          setError(mensajeDeError(e))
+          setEstado('error')
+        }
       })
-  }
+  }, [])
 
   useEffect(() => {
     cargarOrden()
-  }, [])
+    const intervalo = setInterval(() => cargarOrden(true), 15000)
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') cargarOrden(true)
+    }
+    window.addEventListener('focus', alVolver)
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      clearInterval(intervalo)
+      window.removeEventListener('focus', alVolver)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
+  }, [cargarOrden])
 
   /** Marca una parada como recogida y refresca la orden del día. */
   async function handleRecoger(parada) {
@@ -43,7 +57,7 @@ export default function OrdenDelDia() {
     try {
       await api.post(`/transportista/paradas/${parada.id}/recoger`)
       notificar(`Parada #${parada.posicion} (${parada.centro.nombre}) recogida`)
-      cargarOrden()
+      cargarOrden(true)
     } catch (e) {
       notificar(mensajeDeError(e), 'error')
     } finally {
@@ -57,7 +71,7 @@ export default function OrdenDelDia() {
     try {
       await api.post(`/transportista/ordenes/${orden.id}/entregar`)
       notificar('Llegada al laboratorio central registrada')
-      cargarOrden()
+      cargarOrden(true)
     } catch (e) {
       notificar(mensajeDeError(e), 'error')
     } finally {

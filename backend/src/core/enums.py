@@ -93,6 +93,7 @@ class TipoAviso(str, Enum):
     pago_perdido = "pago_perdido"
     resultado_para_analizar = "resultado_para_analizar"
     resultado_disponible = "resultado_disponible"
+    orden_del_dia_asignada = "orden_del_dia_asignada"
 
 
 class AlcanceSesion(str, Enum):
