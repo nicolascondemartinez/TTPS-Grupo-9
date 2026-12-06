@@ -8,7 +8,7 @@ import FormularioPatologia from './pages/gerente/FormularioPatologia.jsx'
 import Patologias from './pages/gerente/Patologias.jsx'
 import AltaEstudio from './pages/medico/AltaEstudio.jsx'
 import Reanalisis from './pages/medico/Reanalisis.jsx'
-import Estudios from './pages/medico/Estudios.jsx'
+import EstudiosMedico from './pages/medico/Estudios.jsx'
 import EstudioDetalle from './pages/medico/EstudioDetalle.jsx'
 import MisEstudios from './pages/paciente/MisEstudios.jsx'
 import AltaPaciente from './pages/medico/AltaPaciente.jsx'
@@ -28,7 +28,7 @@ import Transportistas from './pages/administrativo/Transportistas.jsx'
 import FormularioTransportista from './pages/administrativo/FormularioTransportista.jsx'
 import Lotes from './pages/administrativo/Lotes.jsx'
 import LogisticaAdmin from './pages/administrativo/Logistica.jsx'
-import Estudios from './pages/administrativo/Estudios.jsx'
+import EstudiosAdmin from './pages/administrativo/Estudios.jsx'
 import EstudiosAAnalizar from './pages/bioinformatico/Estudios.jsx'
 import Analisis from './pages/bioinformatico/Analisis.jsx'
 import Resultados from './pages/paciente/Resultados.jsx'
@@ -68,14 +68,14 @@ export default function App() {
           <Route path="/administrativo/logistica" element={<LogisticaAdmin />} />
           <Route path="/administrativo/transportistas" element={<Transportistas />} />
           <Route path="/administrativo/transportistas/nuevo" element={<FormularioTransportista />} />
-          <Route path="/administrativo/estudios" element={<Estudios />} />
+          <Route path="/administrativo/estudios" element={<EstudiosAdmin />} />
           <Route path="/gerente/patologias/nueva" element={<FormularioPatologia />} />
           <Route path="/gerente/patologias/:id" element={<FormularioPatologia />} />
           <Route path="/medico/pacientes" element={<PacientesMedico />} />
           <Route path="/medico/pacientes/nuevo" element={<AltaPaciente />} />
           <Route path="/medico/estudios/nuevo" element={<AltaEstudio />} />
           <Route path="/medico/estudios/:id/reanalisis" element={<Reanalisis />} />
-          <Route path="/medico/estudios" element={<Estudios />} />
+          <Route path="/medico/estudios" element={<EstudiosMedico />} />
           <Route path="/medico/estudios/:id" element={<EstudioDetalle />} />
           <Route path="/paciente/estudios" element={<MisEstudios />} />
           <Route path="/bioinformatico/estudios" element={<EstudiosAAnalizar />} />
