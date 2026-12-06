@@ -132,7 +132,7 @@ export default function Lotes() {
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {l.tiene_csv && (
             <Boton variante="ghost" onClick={() => descargar(`/lotes/${l.id}/csv`, `lote-${l.id.slice(0, 8)}.csv`)}>
-              CSV
+              Descargar CSV
             </Boton>
           )}
           {l.tiene_autorizacion_pdf && (
@@ -140,7 +140,7 @@ export default function Lotes() {
               variante="ghost"
               onClick={() => descargar(`/lotes/${l.id}/autorizacion.pdf`, `autorizacion-${l.id.slice(0, 8)}.pdf`)}
             >
-              PDF
+              Descargar PDF
             </Boton>
           )}
         </div>
@@ -185,7 +185,12 @@ export default function Lotes() {
       <div style={{ marginBottom: '20px' }}>
         <Tarjeta
           titulo="Muestras en laboratorio central"
-          subtitulo={`Actualmente hay ${esperando} de ${tamanoLote} muestras esperando armado automático de lote (un Pompe urgente arma lote de inmediato).`}
+          subtitulo={
+            <>Actualmente hay {esperando} de {tamanoLote} muestras esperando el armado automático de un lote.
+              <br />
+              (Un caso de Pompe urgente arma el lote de inmediato.)
+            </>
+          }
           filo
         />
       </div>

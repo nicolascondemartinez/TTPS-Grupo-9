@@ -151,8 +151,8 @@ export default function Logistica() {
       {estadoCarga === 'listo' && panel && (
         <>
           <Tarjeta
-            titulo="Orden del día"
-            subtitulo={`Muestras listas para retirar sin asignar: ${panel.listos_para_retirar}`}
+            titulo="Generar órdenes del día"
+            subtitulo={`Muestras listas para retirar sin asignar a una orden: ${panel.listos_para_retirar}`}
             filo
           >
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
@@ -165,25 +165,33 @@ export default function Logistica() {
                 />
               </div>
               <Boton disabled={generando} onClick={generarOrdenes}>
-                {generando ? 'Generando…' : 'Generar órdenes del día'}
+                {generando ? 'Generando…' : 'Generar'}
               </Boton>
             </div>
           </Tarjeta>
 
-          <Tabla
-            titulo={`Órdenes generadas hoy (${panel.fecha})`}
-            columnas={columnasOrdenes}
-            filas={panel.ordenes_del_dia}
-            vacio="Todavía no se generaron órdenes del día para hoy."
-          />
+          <div className="tabla-scroll" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <h2 className="tarjeta__titulo" style={{ margin: 0 }}>
+              Órdenes generadas para el día de hoy:
+            </h2>
+            <Tabla
+              titulo={`Órdenes generadas hoy (${panel.fecha})`}
+              columnas={columnasOrdenes}
+              filas={panel.ordenes_del_dia}
+              vacio="Todavía no se generaron órdenes del día para hoy."
+            />
+          </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <h2 className="tarjeta__titulo" style={{ margin: 0 }}>
+              Muestras recogidas en camino al laboratorio central:
+            </h2>
             <div style={{ maxWidth: '480px' }}>
               <Campo
                 etiqueta="Buscar estudio en tránsito"
                 etiquetaOculta
                 icono="buscar"
-                placeholder="Buscar muestra por paciente, DNI, provincia o ID"
+                placeholder="Buscar muestra de un paciente, DNI, provincia o ID"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
               />
