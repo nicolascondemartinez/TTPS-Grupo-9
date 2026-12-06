@@ -89,3 +89,29 @@ def confirmado_view(analisis) -> dict:
         "resultado": analisis.resultado.value,
         "estado": analisis.estudio.estado.value,
     }
+
+
+def historial_view(filas) -> dict:
+    """filas: [(estudio, [analisis con informe])]. No lleva el resultado (positivo o negativo): eso va
+    solo dentro del PDF, igual que en el mail y el aviso."""
+    return {
+        "estudios": [
+            {
+                "estudio_id": str(estudio.id),
+                "paciente": f"{estudio.paciente.usuario.apellido}, {estudio.paciente.usuario.nombre}",
+                "dni": estudio.paciente.dni,
+                "estado": estudio.estado.value,
+                "creado_at": estudio.created_at.isoformat(),
+                "informes": [
+                    {
+                        "analisis_id": str(a.id),
+                        "numero": a.numero,
+                        "es_reanalisis": a.numero > 1,
+                        "generado_at": a.informe_generado_at.isoformat(),
+                    }
+                    for a in informes
+                ],
+            }
+            for estudio, informes in filas
+        ]
+    }
