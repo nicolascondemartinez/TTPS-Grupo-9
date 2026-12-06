@@ -4,6 +4,7 @@ from flask import Blueprint, g, request
 
 from src.adapters.bioinformatica import get_bioinformatica
 from src.core.avisos.mail_service import get_mail_sender
+from src.core.clinico.acceso import es_medico_del_alta
 from src.core.database import get_db
 from src.core.estudios import alta as alta_service
 from src.core.estudios import historial as historial_service
@@ -55,9 +56,10 @@ def alta():
 @require_permission("estudio_reanalizar")
 def reanalisis_contexto(estudio_id):
     """Lo ya analizado en el estudio (análisis, patologías, genes, hallazgos) y si se puede pedir el re-análisis
-    (solo Finalizado). 404 ESTUDIO_NO_ENCONTRADO si no existe o el médico no ve al paciente."""
+    (solo Finalizado). 404 ESTUDIO_NO_ENCONTRADO si no existe o el médico no ve al paciente; 403
+    PACIENTE_DE_OTRO_MEDICO si lo ve solo como médico autorizado."""
     db = get_db()
-    estudio = reanalisis_service.obtener_estudio_visible(db, estudio_id, g.usuario)
+    estudio = reanalisis_service.obtener_estudio_a_cargo(db, estudio_id, g.usuario)
     return reanalisis_contexto_view(
         estudio, db.get(Paciente, estudio.paciente_id), reanalisis_service.patologias_analizadas(estudio),
         reanalisis_service.genes_analizados(estudio), reanalisis_service.hallazgos_ya_pedidos(estudio))
@@ -91,7 +93,7 @@ def reanalisis(estudio_id):
 @require_permission("estudio_listar")
 def listar():
     """Los estudios de los pacientes del médico (o los propios, para el paciente), el más nuevo primero."""
-    return estudios_view(historial_service.listar_estudios_visibles(get_db(), g.usuario))
+    return estudios_view(historial_service.listar_estudios_visibles(get_db(), g.usuario), g.usuario.id)
 
 
 @bp.get("/estudios/<estudio_id>")
@@ -101,14 +103,16 @@ def detalle(estudio_id):
     llega la lista de genes. 404 ESTUDIO_NO_ENCONTRADO si no existe o no lo puede ver."""
     estudio, paciente = historial_service.obtener_estudio(get_db(), estudio_id, g.usuario)
     es_medico = g.usuario.rol == RolUsuario.medico
-    return estudio_detalle_view(estudio, paciente, con_genes=es_medico, puede_reanalizar=es_medico)
+    return estudio_detalle_view(estudio, paciente, con_genes=es_medico,
+                                puede_reanalizar=es_medico_del_alta(g.usuario, paciente))
 
 
 @bp.get("/pacientes/<paciente_id>/estudios")
 @require_permission("estudio_listar")
 def historial(paciente_id):
     """Historial de estudios del paciente, el más nuevo primero: análisis y recorrido de estados. Lo ve el médico
-    (con los genes y la opción de re-análisis) y el paciente (el suyo). 404 PACIENTE_NO_ENCONTRADO si no lo puede ver."""
+    (con los genes; la opción de re-análisis, solo el médico que lo dio de alta) y el paciente (el suyo). 404 PACIENTE_NO_ENCONTRADO si no lo puede ver."""
     paciente, estudios = historial_service.listar_estudios(get_db(), paciente_id, g.usuario)
     es_medico = g.usuario.rol == RolUsuario.medico
-    return historial_view(paciente, estudios, con_genes=es_medico, puede_reanalizar=es_medico)
+    return historial_view(paciente, estudios, con_genes=es_medico,
+                          puede_reanalizar=es_medico_del_alta(g.usuario, paciente))

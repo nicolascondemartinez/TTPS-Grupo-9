@@ -26,6 +26,7 @@ PERMISOS_POR_ROL: dict[RolUsuario, list[str]] = {
         "estudio_listar",
         "estudio_ver",
         "informe_descargar",
+        "medico_autorizar",
         "pago_realizar",
         "presupuesto_ver",
         "turno_cancelar",

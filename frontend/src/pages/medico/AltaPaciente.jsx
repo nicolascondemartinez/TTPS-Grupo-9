@@ -27,6 +27,18 @@ function esMenor(fechaIso) {
   return new Date() < mayoria
 }
 
+// Años cumplidos a hoy, o null si todavía no hay fecha (para controlar la edad de los familiares).
+function aniosCumplidos(fechaIso) {
+  if (!fechaIso) return null
+  const nacimiento = new Date(`${fechaIso}T00:00:00`)
+  if (Number.isNaN(nacimiento.getTime())) return null
+  const hoy = new Date()
+  const cumplio = hoy.getMonth() > nacimiento.getMonth()
+    || (hoy.getMonth() === nacimiento.getMonth() && hoy.getDate() >= nacimiento.getDate())
+  const anios = hoy.getFullYear() - nacimiento.getFullYear() - (cumplio ? 0 : 1)
+  return anios >= 0 ? anios : null
+}
+
 // Errores del backend por campo: "familiares[1].nombre" va a la sección de familiares, en la posición 1.
 function repartirErrores(e) {
   const errores = {}
@@ -190,7 +202,8 @@ export default function AltaPaciente() {
         </Tarjeta>
 
         <Tarjeta titulo="Familiares" subtitulo="Opcional">
-          <SeccionFamiliares valor={datos.familiares} onChange={cambiar('familiares')} errores={erroresFamiliares} deshabilitado={enviando} />
+          <SeccionFamiliares valor={datos.familiares} onChange={cambiar('familiares')} errores={erroresFamiliares} deshabilitado={enviando}
+            edadPaciente={aniosCumplidos(datos.fecha_nacimiento)} />
         </Tarjeta>
 
         {familiogramaCaido && (

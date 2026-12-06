@@ -46,7 +46,16 @@ export default function Estudios() {
   })
 
   const columnas = [
-    { clave: 'paciente', titulo: 'Paciente', render: (e) => <strong>{e.paciente.apellido}, {e.paciente.nombre}</strong> },
+    {
+      clave: 'paciente',
+      titulo: 'Paciente',
+      render: (e) => (
+        <div className="pacientes__nombre">
+          <strong>{e.paciente.apellido}, {e.paciente.nombre}</strong>
+          {!e.a_cargo && <Chip tipo="curso">Autorizado</Chip>}
+        </div>
+      ),
+    },
     { clave: 'dni', titulo: 'DNI', render: (e) => e.paciente.dni },
     {
       clave: 'patologias',

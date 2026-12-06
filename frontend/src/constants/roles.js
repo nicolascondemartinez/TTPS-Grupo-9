@@ -14,6 +14,7 @@ export const ROLES = {
 export const MENU = {
   paciente: [
     { texto: 'Mis estudios', ruta: '/paciente/estudios', icono: 'lista' },
+    { texto: 'Mis médicos', ruta: '/paciente/medicos', icono: 'persona' },
     { texto: 'Presupuesto y pago', ruta: '/paciente/pagos', icono: 'tarjeta' },
     { texto: 'Turno', ruta: '/paciente/turno', icono: 'calendario' },
     { texto: 'Consultas', ruta: '/paciente/consultas', icono: 'chat' },

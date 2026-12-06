@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from src.adapters.bioinformatica import Bioinformatica
 from src.core.avisos.mail_service import MailSender
 from src.core.avisos.service import notificar_rol
-from src.core.clinico.acceso import puede_ver_paciente
+from src.core.clinico.acceso import exigir_medico_del_alta, puede_ver_paciente
 from src.core.clinico.service import obtener_patologia
 from src.core.common.errors import ApiError, validation_error
 from src.core.common.validation import validar_uuid
@@ -53,6 +53,14 @@ def obtener_estudio_visible(session: Session, estudio_id: str, usuario: Usuario)
     paciente = session.get(Paciente, estudio.paciente_id) if estudio is not None else None
     if paciente is None or not puede_ver_paciente(usuario, paciente):
         raise ApiError(404, "ESTUDIO_NO_ENCONTRADO", "El estudio no existe")
+    return estudio
+
+
+def obtener_estudio_a_cargo(session: Session, estudio_id: str, medico: Usuario) -> Estudio:
+    """El estudio, si el médico dio de alta a su paciente: el re-análisis lo pide solo él. 404 si no lo ve; 403 si
+    lo ve solo como médico autorizado."""
+    estudio = obtener_estudio_visible(session, estudio_id, medico)
+    exigir_medico_del_alta(medico, session.get(Paciente, estudio.paciente_id))
     return estudio
 
 
@@ -115,7 +123,7 @@ def _armar_pedido(session: Session, estudio: Estudio, datos: dict, hoy: date,
 def vista_previa(session: Session, estudio_id: str, datos: dict, medico: Usuario, hoy: date | None = None,
                  bioinformatica: Bioinformatica | None = None) -> PedidoDeReanalisis:
     """Lo que el médico ve antes de confirmar. `datos` = {patologia_ids, hallazgos_secundarios, genes_manuales}."""
-    estudio = obtener_estudio_visible(session, estudio_id, medico)
+    estudio = obtener_estudio_a_cargo(session, estudio_id, medico)
     _exigir_finalizado(estudio)
     return _armar_pedido(session, estudio, datos, hoy or date.today(), bioinformatica)
 
@@ -124,7 +132,7 @@ def pedir_reanalisis(session: Session, estudio_id: str, datos: dict, medico: Usu
                      hoy: date | None = None, bioinformatica: Bioinformatica | None = None) -> Analisis:
     """`datos` = {patologia_ids, pompe_urgente, hallazgos_secundarios, genes_manuales} ya validados.
     Devuelve el análisis nuevo."""
-    estudio = obtener_estudio_visible(session, estudio_id, medico)
+    estudio = obtener_estudio_a_cargo(session, estudio_id, medico)
     _exigir_finalizado(estudio)
     pedido = _armar_pedido(session, estudio, datos, hoy or date.today(), bioinformatica)
     if not pedido.pedidos.genes:

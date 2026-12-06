@@ -2,7 +2,7 @@
 from src.core.almacenamiento.models import Archivo
 from src.core.auth.models import Permiso, RolPermiso, Sesion
 from src.core.avisos.models import Aviso, Configuracion
-from src.core.clinico.models import (Familiar, Paciente, Patologia,
+from src.core.clinico.models import (Familiar, Paciente, PacienteMedicoAutorizado, Patologia,
                                    PatologiaSintoma, Sintoma, familiar_sintoma,
                                    paciente_patologia, paciente_sintoma)
 from src.core.estudios.models import (Analisis, AnalisisGen, AnalisisPatologia,
