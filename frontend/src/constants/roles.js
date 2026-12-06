@@ -32,7 +32,7 @@ export const MENU = {
     { texto: 'Avisos', ruta: '/avisos', icono: 'campana' },
   ],
   administrativo: [
-    { texto: 'Estudios', ruta: '/administrativo/estudios', icono: 'lista' },
+    { texto: 'Estudios', ruta: '/administrativo/estudios', icono: 'adn' },
     { texto: 'Presupuestos', ruta: '/administrativo/presupuestos', icono: 'documento' },
     { texto: 'Obras sociales', ruta: '/administrativo/obras-sociales', icono: 'escudo' },
     { texto: 'Turnos', ruta: '/administrativo/turnos', icono: 'calendario' },
