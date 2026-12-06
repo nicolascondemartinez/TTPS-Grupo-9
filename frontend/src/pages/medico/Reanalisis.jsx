@@ -11,7 +11,6 @@ import { ESTADOS_ESTUDIO } from '../../constants/estados.js'
 import { mensajeDeError } from '../acceso/errores.js'
 import './pacientes.css'
 
-const LISTADO = '/medico/pacientes'
 const RESULTADO = { positivo: 'Positivo', negativo: 'Negativo' }
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
 const fecha = (iso) => (iso ? new Date(iso).toLocaleDateString('es-AR') : null)
@@ -83,7 +82,7 @@ export default function Reanalisis() {
       const { nombre, apellido } = estudio.paciente
       notificar(`Re-análisis pedido para ${nombre} ${apellido}, con ${plural(analisis.cantidad_genes, 'gen nuevo', 'genes nuevos')}. `
         + 'Ya está en la lista de bioinformática.')
-      navigate(LISTADO)
+      navigate(`/medico/estudios/${id}`)
     } catch (e) {
       const campos = e.data?.error?.detalle?.campos
       if (campos) {
@@ -227,7 +226,7 @@ export default function Reanalisis() {
 
         {errorGeneral && <p role="alert" className="pacientes__error">{errorGeneral}</p>}
         <div className="alta-paciente__acciones">
-          <Boton variante="ghost" onClick={() => navigate(LISTADO)} disabled={enviando}>Volver</Boton>
+          <Boton variante="ghost" onClick={() => navigate(`/medico/estudios/${id}`)} disabled={enviando}>Volver</Boton>
           {estudio.puede_pedir_reanalisis && (
             <Boton type="submit" disabled={enviando || genes.estado === 'cargando' || (genes.estado === 'listo' && genes.cantidad_genes === 0)}>
               {enviando ? 'Pidiendo…' : 'Pedir re-análisis'}

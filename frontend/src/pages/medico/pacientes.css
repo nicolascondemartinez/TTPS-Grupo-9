@@ -54,3 +54,7 @@
   .alta-paciente__acciones { flex-direction: column-reverse; }
   .alta-paciente__acciones .btn { width: 100%; min-height: 44px; }
 }
+.estudios__filtros { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.estudios__buscador { flex: 1 1 280px; max-width: 420px; }
+.estudios__estado { display: flex; flex-wrap: wrap; gap: 6px; }
+.estudios__volver { display: inline-block; margin-bottom: 12px; font-size: 14px; color: #6d28d9; }

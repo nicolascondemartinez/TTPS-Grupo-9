@@ -11,7 +11,7 @@ import Tarjeta from '../../components/Tarjeta.jsx'
 import { mensajeDeError } from '../acceso/errores.js'
 import './pacientes.css'
 
-const LISTADO = '/medico/pacientes'
+const LISTADO = '/medico/estudios'
 const GENES_INCLUIDOS = 5 // hasta 5 genes, precio base (la regla de precios es de pagos)
 const ORIGEN = { patologia: 'una patología', hallazgo_secundario: 'hallazgos secundarios', manual: 'manual' }
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
@@ -115,7 +115,11 @@ export default function AltaEstudio() {
   const yaIncluidos = manuales.filter((g) => origenDe[g.toUpperCase()] && origenDe[g.toUpperCase()] !== 'manual')
   const opcionesPacientes = [
     { valor: '', texto: pacientes.length ? 'Elegí un paciente' : 'No tenés pacientes dados de alta' },
-    ...pacientes.map((p) => ({ valor: p.id, texto: `${p.apellido}, ${p.nombre} (DNI ${p.dni})` })),
+    ...pacientes.map((p) => ({
+      valor: p.id,
+      texto: `${p.apellido}, ${p.nombre} (DNI ${p.dni})${p.tiene_estudio_en_curso ? ' · estudio en curso' : ''}`,
+      deshabilitada: p.tiene_estudio_en_curso,
+    })),
   ]
 
   return (

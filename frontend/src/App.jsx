@@ -8,6 +8,9 @@ import FormularioPatologia from './pages/gerente/FormularioPatologia.jsx'
 import Patologias from './pages/gerente/Patologias.jsx'
 import AltaEstudio from './pages/medico/AltaEstudio.jsx'
 import Reanalisis from './pages/medico/Reanalisis.jsx'
+import Estudios from './pages/medico/Estudios.jsx'
+import EstudioDetalle from './pages/medico/EstudioDetalle.jsx'
+import MisEstudios from './pages/paciente/MisEstudios.jsx'
 import AltaPaciente from './pages/medico/AltaPaciente.jsx'
 import PacientesMedico from './pages/medico/Pacientes.jsx'
 import Ingreso from './pages/acceso/Ingreso.jsx'
@@ -66,6 +69,9 @@ export default function App() {
           <Route path="/medico/pacientes/nuevo" element={<AltaPaciente />} />
           <Route path="/medico/estudios/nuevo" element={<AltaEstudio />} />
           <Route path="/medico/estudios/:id/reanalisis" element={<Reanalisis />} />
+          <Route path="/medico/estudios" element={<Estudios />} />
+          <Route path="/medico/estudios/:id" element={<EstudioDetalle />} />
+          <Route path="/paciente/estudios" element={<MisEstudios />} />
 
           {rutasDelMenu.map((ruta) => <Route key={ruta} path={ruta} element={<EnConstruccion />} />)}
           <Route path="*" element={<EnConstruccion titulo="Página no encontrada" />} />

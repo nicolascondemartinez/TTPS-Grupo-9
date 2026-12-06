@@ -55,6 +55,7 @@ def analisis_view(analisis) -> dict:
         "resultado": analisis.resultado.value if analisis.resultado else None,
         "solicitado_at": _fecha(analisis.solicitado_at),
         "finalizado_at": _fecha(analisis.finalizado_at),
+        "tiene_informe": analisis.informe_url is not None,
     }
 
 
@@ -90,3 +91,68 @@ def reanalisis_creado_view(analisis) -> dict:
     estudio = analisis.estudio
     return {**analisis_view(analisis), "estudio_id": str(estudio.id), "estado": estudio.estado.value,
             "es_pompe_urgente": estudio.es_pompe_urgente}
+
+
+def _recorrido(estudio) -> list[dict]:
+    """Cada estado por el que pasó el estudio, con su fecha. Arranca en Creado (el alta no deja una fila en el
+    historial de estados; si alguna la dejó, no se repite)."""
+    cambios = [h for h in sorted(estudio.historial, key=lambda h: h.created_at) if h.estado_anterior is not None]
+    return [{"estado": "creado", "fecha": _fecha(estudio.created_at)}] + [
+        {"estado": h.estado_nuevo.value, "fecha": _fecha(h.created_at)} for h in cambios]
+
+
+def _patologias_del_estudio(estudio) -> list[str]:
+    """Las patologías pedidas en todos sus análisis (original y re-análisis), sin repetir y en el orden en que se pidieron."""
+    return list(dict.fromkeys(ap.patologia.nombre for a in estudio.analisis for ap in a.patologias))
+
+
+def _paciente_resumen(paciente) -> dict:
+    return {"id": str(paciente.usuario_id), "nombre": paciente.usuario.nombre,
+            "apellido": paciente.usuario.apellido, "dni": paciente.dni}
+
+
+def _historial_de_estudio(estudio, con_genes: bool, puede_reanalizar: bool) -> dict:
+    patologias = _patologias_del_estudio(estudio)
+    analisis = [analisis_view(a) for a in estudio.analisis]
+    if not con_genes:
+        for a in analisis:
+            del a["genes"]
+    medico = estudio.medico.usuario
+    return {
+        "id": str(estudio.id),
+        "fecha_alta": _fecha(estudio.created_at),
+        "estado": estudio.estado.value,
+        "es_pompe_urgente": estudio.es_pompe_urgente,
+        "medico": {"nombre": medico.nombre, "apellido": medico.apellido},
+        "patologias": patologias,
+        "analisis": analisis,
+        "recorrido": _recorrido(estudio),
+        "puede_pedir_reanalisis": puede_reanalizar and estudio.estado.value == "finalizado",
+    }
+
+
+def historial_view(paciente, estudios, con_genes: bool, puede_reanalizar: bool) -> dict:
+    """Historial de estudios del paciente. El paciente no recibe la lista de genes (solo la cantidad) ni la opción
+    de re-análisis, que es del médico."""
+    return {
+        "paciente": _paciente_resumen(paciente),
+        "estudios": [_historial_de_estudio(e, con_genes, puede_reanalizar) for e in estudios],
+    }
+
+
+def estudios_view(estudios) -> dict:
+    """Listado de la pantalla Estudios del médico: una fila por estudio."""
+    return {"estudios": [{
+        "id": str(e.id),
+        "paciente": _paciente_resumen(e.paciente),
+        "patologias": _patologias_del_estudio(e),
+        "estado": e.estado.value,
+        "es_pompe_urgente": e.es_pompe_urgente,
+        "cantidad_reanalisis": len(e.analisis) - 1,
+        "fecha_alta": _fecha(e.created_at),
+    } for e in estudios]}
+
+
+def estudio_detalle_view(estudio, paciente, con_genes: bool, puede_reanalizar: bool) -> dict:
+    """Detalle de un estudio: lo mismo que una entrada del historial, con su paciente."""
+    return {**_historial_de_estudio(estudio, con_genes, puede_reanalizar), "paciente": _paciente_resumen(paciente)}
