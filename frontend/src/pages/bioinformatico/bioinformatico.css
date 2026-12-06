@@ -1,0 +1,4 @@
+.bio__seccion { margin-bottom: 32px; }
+.bio__subtitulo { margin: 0 0 12px; font-size: 20px; }
+.bio__etiquetas, .bio__acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.bio__error { color: #9f1239; }

@@ -24,6 +24,7 @@ import FormularioTransportista from './pages/administrativo/FormularioTransporti
 import Lotes from './pages/administrativo/Lotes.jsx'
 import LogisticaAdmin from './pages/administrativo/Logistica.jsx'
 import Estudios from './pages/administrativo/Estudios.jsx'
+import EstudiosAAnalizar from './pages/bioinformatico/Estudios.jsx'
 
 // Lleva a cada usuario a la primera pantalla de su rol (solo se renderiza con sesión: lo garantiza RutaProtegida).
 function Inicio() {
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="/gerente/patologias/:id" element={<FormularioPatologia />} />
           <Route path="/medico/pacientes" element={<PacientesMedico />} />
           <Route path="/medico/pacientes/nuevo" element={<AltaPaciente />} />
+          <Route path="/bioinformatico/estudios" element={<EstudiosAAnalizar />} />
 
           {rutasDelMenu.map((ruta) => <Route key={ruta} path={ruta} element={<EnConstruccion />} />)}
           <Route path="*" element={<EnConstruccion titulo="Página no encontrada" />} />
