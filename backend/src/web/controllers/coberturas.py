@@ -51,4 +51,4 @@ def demanda(estudio_id):
     archivo = request.files.get("archivo")
     contenido = archivo.read() if archivo else None
     cobertura_service.presentar_demanda(get_db(), estudio_id, g.usuario, contenido, get_obras_sociales())
-    return estado_view(estudio_id, "esperando_autorizacion"), 201
+    return estado_view(estudio_id, "demanda_en_curso"), 201
