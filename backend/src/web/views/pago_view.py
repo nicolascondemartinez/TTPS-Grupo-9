@@ -1,6 +1,7 @@
 """JSON de presupuestos y pagos que va a recibir
 el front. Los montos van como texto ("590.00") para no perder precisión."""
-from src.core.pagos.service import GENES_INCLUIDOS, PRECIO_BASE, PRECIO_GEN_ADICIONAL
+from src.core.enums import EstadoEstudio
+from src.core.pagos.service import GENES_INCLUIDOS, PRECIO_BASE, PRECIO_GEN_ADICIONAL, monto_a_pagar
 
 
 def presupuesto_view(presupuesto) -> dict:
@@ -56,8 +57,28 @@ def pendientes_de_presupuesto_view(pendientes, precio) -> dict:
 
 
 
+def cobertura_view(cobertura, estudio) -> dict | None:
+    if cobertura is None:
+        return None
+    # la cobertura no tiene estado propio: sale del estado del estudio
+    if estudio.estado in (EstadoEstudio.esperando_autorizacion, EstadoEstudio.demanda_en_curso):
+        estado = "pendiente"
+    elif estudio.estado == EstadoEstudio.rechazado:
+        estado = "rechazada"
+    else:
+        estado = "autorizada" if cobertura.porcentaje_cobertura is not None else "rechazada"
+    return {
+        "obra_social": cobertura.obra_social_nombre,
+        "estado": estado,
+        "porcentaje": str(cobertura.porcentaje_cobertura) if cobertura.porcentaje_cobertura is not None else None,
+        "monto_obra_social": str(cobertura.monto_obra_social) if cobertura.monto_obra_social is not None else None,
+        "monto_paciente": str(cobertura.monto_paciente) if cobertura.monto_paciente is not None else None,
+        "motivo_rechazo": cobertura.motivo_rechazo,
+    }
+
+
 def estudios_del_paciente_view(estudios) -> dict:
-    """estudios: [(estudio, presupuesto o None)]."""
+    """estudios: [(estudio, presupuesto o None, cobertura o None)]."""
     return {
         "estudios": [
             {
@@ -65,7 +86,10 @@ def estudios_del_paciente_view(estudios) -> dict:
                 "estado": estudio.estado.value,
                 "creado_at": estudio.created_at.isoformat(),
                 "presupuesto": presupuesto_view(presupuesto) if presupuesto else None,
+                "cobertura": cobertura_view(cobertura, estudio),
+                # lo que le queda por pagar (el total o la diferencia), si tiene que pagar algo
+                "monto_a_pagar": str(monto_a_pagar(estudio, presupuesto, cobertura)[0]) if presupuesto else None,
             }
-            for estudio, presupuesto in estudios
+            for estudio, presupuesto, cobertura in estudios
         ]
     }
