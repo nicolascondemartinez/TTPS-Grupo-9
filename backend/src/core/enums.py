@@ -94,6 +94,7 @@ class TipoAviso(str, Enum):
     pago_perdido = "pago_perdido"
     resultado_para_analizar = "resultado_para_analizar"
     resultado_disponible = "resultado_disponible"
+    cupon_asignado = "cupon_asignado"  # el médico le asignó un cupón de descuento al paciente
 
 
 class AlcanceSesion(str, Enum):

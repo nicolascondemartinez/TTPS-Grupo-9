@@ -6,6 +6,7 @@ from src.core.common.validation import validar_alta_transportista, validar_regis
 from src.core.database import get_db
 from src.core.usuarios import service as usuarios_service
 from src.web.security import require_permission
+from src.web.views.cupon_view import medicos_view
 from src.web.views.usuarios_view import (
     especialidades_view, provincias_view, registro_view, transportista_view, transportistas_view,
 )
@@ -30,6 +31,13 @@ def registrar():
 def listar_provincias():
     """Para el formulario de alta de transportista: cada provincia indica si ya tiene uno."""
     return provincias_view(usuarios_service.listar_provincias(get_db()))
+
+
+@bp.get("/medicos")
+@require_permission("cupon_emitir")
+def listar_medicos():
+    """Médicos tratantes activos, para que el gerente médico elija a quién asignarle un cupón."""
+    return medicos_view(usuarios_service.listar_medicos(get_db()))
 
 
 @bp.get("/transportistas")

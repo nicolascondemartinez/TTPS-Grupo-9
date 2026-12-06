@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from src.core.avisos import service as avisos_service
 from src.core.avisos.models import Aviso
 from src.core.enums import RolUsuario, TipoAviso
-from src.core.models import Medico, Usuario
+from src.core.models import GerenteMedico, Medico, Usuario
 from src.core.database import nueva_sesion
 from src.core.auth.password import hash_contrasena
 
@@ -83,6 +83,7 @@ def _sembrar_avisos(session) -> int:
 
 
 MATRICULA_DEMO = "MP-DEMO-0001"  # la misma que usa seed_estudio_demo
+MATRICULA_GERENTE_DEMO = "MG-DEMO-0001"
 
 
 def _perfil_medico_demo(session) -> None:
@@ -90,6 +91,13 @@ def _perfil_medico_demo(session) -> None:
     medico = session.scalar(select(Usuario).where(func.lower(Usuario.email) == "medico@exoma.test"))
     if medico is not None and session.get(Medico, medico.id) is None:
         session.add(Medico(usuario_id=medico.id, matricula=MATRICULA_DEMO))
+
+
+def _perfil_gerente_demo(session) -> None:
+    """El gerente demo necesita su perfil (tabla gerente_medico, con matrícula) para generar cupones."""
+    gerente = session.scalar(select(Usuario).where(func.lower(Usuario.email) == "gerente@exoma.test"))
+    if gerente is not None and session.get(GerenteMedico, gerente.id) is None:
+        session.add(GerenteMedico(usuario_id=gerente.id, matricula=MATRICULA_GERENTE_DEMO))
 
 
 def run() -> None:
@@ -108,6 +116,7 @@ def run() -> None:
                 creados += 1
         session.commit()
         _perfil_medico_demo(session)
+        _perfil_gerente_demo(session)
         session.commit()
         avisos = _sembrar_avisos(session)
         session.commit()

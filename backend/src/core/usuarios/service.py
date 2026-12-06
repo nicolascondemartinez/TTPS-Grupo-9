@@ -88,6 +88,14 @@ def listar_provincias(db: Session) -> list[tuple[Provincia, bool]]:
     return [(provincia, usuario_id is not None) for provincia, usuario_id in filas]
 
 
+def listar_medicos(db: Session) -> list[Medico]:
+    """Los médicos tratantes activos, por apellido y nombre (para que el gerente médico les asigne cupones)."""
+    return list(db.scalars(
+        select(Medico).join(Usuario, Usuario.id == Medico.usuario_id).where(Usuario.activo.is_(True))
+        .order_by(Usuario.apellido, Usuario.nombre).options(selectinload(Medico.usuario))
+    ))
+
+
 def listar_transportistas(db: Session) -> list[Transportista]:
     transportistas = db.scalars(
         select(Transportista).options(selectinload(Transportista.usuario), selectinload(Transportista.provincia))
