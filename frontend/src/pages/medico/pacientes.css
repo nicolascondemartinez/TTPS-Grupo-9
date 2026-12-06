@@ -41,6 +41,7 @@
 .alta-estudio__check { align-self: flex-start; }
 .alta-estudio__ver { border: 0; background: none; padding: 0; color: #6d28d9; font: inherit; text-decoration: underline; cursor: pointer; }
 .alta-estudio__paciente { display: flex; flex-direction: column; gap: 2px; }
+.reanalisis__analisis { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .alta-estudio__pompe {
   display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; font-size: 14px;
   border: 1px solid #fed7aa; border-radius: var(--radio-campo); background: #fff7ed;

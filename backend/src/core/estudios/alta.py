@@ -66,7 +66,8 @@ def validar_genes_manuales(simbolos: list[str], bioinformatica: Bioinformatica) 
 
 
 def armar_genes(patologias: list[Patologia], hallazgos_secundarios: bool = False, manuales: list[str] = (),
-                bioinformatica: Bioinformatica | None = None) -> GenesPedidos:
+                bioinformatica: Bioinformatica | None = None, excluir: list[str] = ()) -> GenesPedidos:
+    """`excluir`: genes que no se vuelven a pedir (en el re-análisis, los de los análisis anteriores)."""
     bioinformatica = bioinformatica or get_bioinformatica()
     pedidos = GenesPedidos(
         por_patologia={p: bioinformatica.genes_por_patologia(p.nombre) for p in patologias},
@@ -77,6 +78,7 @@ def armar_genes(patologias: list[Patologia], hallazgos_secundarios: bool = False
         por_patologia=[g for lista in pedidos.por_patologia.values() for g in lista],
         hallazgos_secundarios=pedidos.hallazgos_secundarios,
         manuales=pedidos.manuales,
+        excluir=excluir,
     )
     return pedidos
 

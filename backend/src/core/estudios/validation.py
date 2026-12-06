@@ -8,7 +8,9 @@ MAXIMO_GENES_MANUALES = 50
 MINIMO_BUSQUEDA_GENES = 2  # hay símbolos de 2 caracteres (F8)
 
 
-def _patologia_ids(ids, problemas: list[dict]) -> list[str]:
+def _patologia_ids(ids, problemas: list[dict], obligatorio: bool = True) -> list[str]:
+    if not obligatorio and (ids is None or ids == []):
+        return []
     if not isinstance(ids, list) or not ids:
         problemas.append({"campo": "patologia_ids", "problema": "elegí al menos una patología sospechada"})
         return []
@@ -93,3 +95,40 @@ def validar_busqueda_de_genes(texto: str | None) -> str | None:
     """El prefijo a buscar, o None si es muy corto o no tiene forma de símbolo (no se consulta, no es un error)."""
     texto = (texto or "").strip()
     return texto if len(texto) >= MINIMO_BUSQUEDA_GENES and prefijo_valido(texto) else None
+
+
+def validar_reanalisis(datos) -> dict:
+    """{patologia_ids?: [uuid], pompe_urgente?, hallazgos_secundarios?, genes_manuales?: [símbolo]} -> datos limpios.
+    Las patologías no son obligatorias (alcanza con genes nuevos), pero algo hay que pedir."""
+    if not isinstance(datos, dict):
+        raise validation_error([{"campo": "(cuerpo)", "problema": "se esperaba un JSON en el cuerpo de la petición"}])
+    problemas = []
+    limpio = {
+        "patologia_ids": _patologia_ids(datos.get("patologia_ids"), problemas, obligatorio=False),
+        "pompe_urgente": _booleano(datos.get("pompe_urgente"), "pompe_urgente", problemas),
+        "hallazgos_secundarios": _booleano(datos.get("hallazgos_secundarios"), "hallazgos_secundarios", problemas),
+        "genes_manuales": _genes_manuales(datos.get("genes_manuales"), problemas),
+    }
+    _algo_pedido(limpio, problemas)
+    if problemas:
+        raise validation_error(problemas)
+    return limpio
+
+
+def validar_consulta_de_reanalisis(args) -> dict:
+    """?patologias=<uuid>,<uuid>&hallazgos=true&manuales=GEN,GEN de la vista previa del re-análisis (todo opcional)."""
+    problemas = []
+    limpio = {
+        "patologia_ids": _patologia_ids(_lista_de_consulta(args.get("patologias")), problemas, obligatorio=False),
+        "hallazgos_secundarios": (args.get("hallazgos") or "").lower() in ("1", "true", "si"),
+        "genes_manuales": _genes_manuales(_lista_de_consulta(args.get("manuales")), problemas),
+    }
+    if problemas:
+        raise validation_error(problemas)
+    return limpio
+
+
+def _algo_pedido(limpio: dict, problemas: list[dict]) -> None:
+    if not problemas and not (limpio["patologia_ids"] or limpio["hallazgos_secundarios"] or limpio["genes_manuales"]):
+        problemas.append({"campo": "patologia_ids",
+                          "problema": "elegí una patología nueva, agregá genes o pedí los hallazgos secundarios"})

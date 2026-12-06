@@ -5,11 +5,10 @@ import pytest
 from sqlalchemy import func, select, text
 
 from src.adapters.errors import AdaptadorNoDisponible
-from src.core.enums import EstadoEstudio, OrigenGen, RolUsuario, TipoSospecha
+from src.core.enums import EstadoEstudio, OrigenGen, RolUsuario
 from src.core.estudios import alta as alta_service
-from src.core.models import Analisis, Estudio, Gen, Medico, Paciente, Patologia
+from src.core.models import Analisis, Estudio, Gen, Medico, Paciente
 
-MEDICO = "medico@exoma.test"
 OTRO_MEDICO = "otro.medico@exoma.test"
 ADMINISTRATIVO = "admin@exoma.test"
 
@@ -18,46 +17,6 @@ ADMINISTRATIVO = "admin@exoma.test"
 def tablas_vacias(app, db):
     db.execute(text("TRUNCATE estudio, patologia, gen CASCADE"))
     db.commit()
-
-
-@pytest.fixture
-def patologias(db):
-    """Las 5 patologías del seed, por nombre (el mock de bioinformática las conoce así)."""
-    todas = {n: Patologia(nombre=n) for n in ["Fabry", "Pompe", "Mucopolisacaridosis 1", "Gaucher", "ASMD"]}
-    db.add_all(todas.values())
-    db.commit()
-    return todas
-
-
-@pytest.fixture
-def medico(db, crear_usuario):
-    usuario = crear_usuario(rol=RolUsuario.medico, correo=MEDICO)
-    db.add(Medico(usuario_id=usuario.id, matricula="MP-0001"))
-    db.commit()
-    return usuario
-
-
-@pytest.fixture
-def token(api, medico):
-    return api.token(correo=MEDICO)
-
-
-@pytest.fixture
-def crear_paciente(db, crear_usuario, medico, patologias):
-    numeros = iter(range(1, 1000))
-
-    def _crear(nacimiento=date(1990, 1, 1), medico_alta=None):
-        n = next(numeros)
-        usuario = crear_usuario(rol=RolUsuario.paciente, correo=f"paciente{n}@exoma.test")
-        db.add(Paciente(
-            usuario_id=usuario.id, dni=f"3000{n:04d}", fecha_nacimiento=nacimiento,
-            medico_alta_id=(medico_alta or medico).id, diagnostico_presuntivo=[patologias["Fabry"]],
-            tipo_sospecha=TipoSospecha.clinica, historia_clinica="Resumen",
-        ))
-        db.commit()
-        return usuario
-
-    return _crear
 
 
 def alta(api, token, paciente, *nombres, patologias):
