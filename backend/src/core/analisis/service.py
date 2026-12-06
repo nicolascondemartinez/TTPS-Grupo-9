@@ -22,7 +22,6 @@ from src.core.analisis import informe as informe_pdf
 from src.core.avisos.mail_service import MailSender
 from src.core.avisos.service import notificar, notificar_rol
 from src.core.clinico.acceso import puede_ver_paciente
-from src.core.clinico.pacientes import listar_pacientes
 from src.core.common.errors import ApiError, validation_error
 from src.core.common.validation import validar_uuid
 from src.core.common.pdf import codigo_estudio
@@ -299,26 +298,3 @@ def obtener_informe_del_analisis(session: Session, analisis_id: str, usuario: Us
     if not analisis.informe_url:
         raise ApiError(404, "INFORME_NO_ENCONTRADO", "El análisis todavía no tiene informe")
     return almacenamiento.leer(session, analisis.informe_url)
-
-
-def listar_historial(session: Session, usuario: Usuario) -> list[tuple[Estudio, list[Analisis]]]:
-    """Estudios que el usuario puede ver, del más nuevo al más viejo, cada uno con sus informes ya generados
-    (uno por versión, de la más vieja a la más nueva). Paciente: los suyos. Médico: los de sus pacientes."""
-    if usuario.rol == RolUsuario.paciente:
-        ids = [usuario.id]
-    elif usuario.rol == RolUsuario.medico:
-        ids = [p.usuario_id for p in listar_pacientes(session, usuario)]
-    else:
-        return []
-    if not ids:
-        return []
-    estudios = list(session.scalars(
-        select(Estudio).where(Estudio.paciente_id.in_(ids)).order_by(Estudio.created_at.desc())))
-    informes: dict = {}
-    if estudios:
-        consulta = (select(Analisis)
-                    .where(Analisis.estudio_id.in_([e.id for e in estudios]), Analisis.informe_url.is_not(None))
-                    .order_by(Analisis.numero))
-        for analisis in session.scalars(consulta):
-            informes.setdefault(analisis.estudio_id, []).append(analisis)
-    return [(e, informes.get(e.id, [])) for e in estudios]

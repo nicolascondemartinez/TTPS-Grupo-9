@@ -31,7 +31,6 @@ import LogisticaAdmin from './pages/administrativo/Logistica.jsx'
 import EstudiosAdmin from './pages/administrativo/Estudios.jsx'
 import EstudiosAAnalizar from './pages/bioinformatico/Estudios.jsx'
 import Analisis from './pages/bioinformatico/Analisis.jsx'
-import Resultados from './pages/paciente/Resultados.jsx'
 
 // Lleva a cada usuario a la primera pantalla de su rol (solo se renderiza con sesión: lo garantiza RutaProtegida).
 function Inicio() {
@@ -62,7 +61,6 @@ export default function App() {
           <Route path="/gerente/patologias" element={<Patologias />} />
           <Route path="/paciente/pagos" element={<PresupuestoPago />} />
           <Route path="/paciente/turno" element={<Turno />} />
-          <Route path="/paciente/resultados" element={<Resultados />} />
           <Route path="/administrativo/presupuestos" element={<Presupuestos />} />
           <Route path="/administrativo/lotes" element={<Lotes />} />
           <Route path="/administrativo/logistica" element={<LogisticaAdmin />} />

@@ -8,7 +8,7 @@ from src.core.avisos.mail_service import get_mail_sender
 from src.core.common.errors import ApiError
 from src.core.database import get_db
 from src.web.security import require_permission
-from src.web.views.analisis_view import (confirmado_view, disponibles_view, historial_view, mios_view,
+from src.web.views.analisis_view import (confirmado_view, disponibles_view, mios_view,
                                          pendientes_de_resultado_view, resultado_cargado_view, tomado_view,
                                          variantes_del_gen_view)
 
@@ -98,10 +98,3 @@ def informe_del_analisis(analisis_id):
     archivo = analisis_service.obtener_informe_del_analisis(get_db(), analisis_id, g.usuario)
     return send_file(io.BytesIO(archivo.contenido), mimetype=archivo.tipo, as_attachment=True,
                      download_name=archivo.nombre)
-
-
-@bp.get("/estudios/historial")
-@require_permission("informe_descargar")
-def historial():
-    """Estudios del paciente logueado, o de los pacientes del médico, con sus informes por versión."""
-    return historial_view(analisis_service.listar_historial(get_db(), g.usuario))

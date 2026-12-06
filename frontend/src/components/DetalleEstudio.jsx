@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import { ESTADOS_ESTUDIO } from '../constants/estados.js'
+import { api } from '../api/client.js'
+import { mensajeDeError } from '../pages/acceso/errores.js'
+import { useNotificar } from './Notificaciones.jsx'
 import Chip from './Chip.jsx'
 import EstadoChip from './EstadoChip.jsx'
 import LineaDeTiempo from './LineaDeTiempo.jsx'
@@ -41,7 +44,9 @@ export default function DetalleEstudio({ estudio }) {
 
       <Tarjeta titulo="Análisis" subtitulo="El original y los re-análisis sobre el mismo exoma">
         <ul className="detalle-estudio__analisis">
-          {estudio.analisis.map((a) => <Analisis key={a.id} analisis={a} />)}
+          {estudio.analisis.map((a) => (
+            <Analisis key={a.id} analisis={a} codigo={estudio.id.slice(0, 8).toUpperCase()} />
+          ))}
         </ul>
       </Tarjeta>
 
@@ -52,8 +57,17 @@ export default function DetalleEstudio({ estudio }) {
   )
 }
 
-function Analisis({ analisis: a }) {
+function Analisis({ analisis: a, codigo }) {
+  const notificar = useNotificar()
   const [verGenes, setVerGenes] = useState(false)
+
+  async function descargarInforme() {
+    try {
+      await api.descargar(`/analisis/${a.id}/informe.pdf`, `informe-${codigo}-v${a.numero}.pdf`)
+    } catch (e) {
+      notificar(mensajeDeError(e), 'error')
+    }
+  }
   return (
     <li className="detalle-estudio__item">
       <div className="detalle-estudio__cabecera">
@@ -78,7 +92,15 @@ function Analisis({ analisis: a }) {
         {a.resultado
           ? <>Resultado: <strong>{RESULTADO[a.resultado]}</strong> <span className="detalle-estudio__suave">({fecha(a.finalizado_at)})</span></>
           : <span className="detalle-estudio__suave">Sin resultado todavía</span>}
-        {a.tiene_informe && <span className="detalle-estudio__suave"> · Informe disponible</span>}
+        {a.tiene_informe && (
+          <>
+            {' · '}
+            <button type="button" className="detalle-estudio__ver" onClick={descargarInforme}
+              aria-label={`Descargar el informe del ${a.numero === 1 ? 'análisis original' : `re-análisis ${a.numero - 1}`}`}>
+              Descargar informe
+            </button>
+          </>
+        )}
       </p>
     </li>
   )

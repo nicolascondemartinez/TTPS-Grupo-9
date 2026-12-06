@@ -16,7 +16,6 @@ export const MENU = {
     { texto: 'Mis estudios', ruta: '/paciente/estudios', icono: 'lista' },
     { texto: 'Presupuesto y pago', ruta: '/paciente/pagos', icono: 'tarjeta' },
     { texto: 'Turno', ruta: '/paciente/turno', icono: 'calendario' },
-    { texto: 'Resultados', ruta: '/paciente/resultados', icono: 'documento' },
     { texto: 'Consultas', ruta: '/paciente/consultas', icono: 'chat' },
     { texto: 'Avisos', ruta: '/avisos', icono: 'campana' },
   ],

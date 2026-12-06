@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
-from datetime import datetime, timezone
 
 from src.core.almacenamiento import service as almacenamiento
 from src.core.analisis import service as analisis_service
@@ -15,7 +14,6 @@ from src.core.models import Analisis, AnalisisGen, Estudio, Gen, Usuario
 EN_BANDEJA = EstadoEstudio.en_analisis_bioinformatica
 EN_ANALISIS = EstadoEstudio.en_analisis_de_un_bioinformatico
 GLA_PATOGENICA = "GLA:c.644A>G"  # código del mock de Apigen
-RUTA_HISTORIAL = "/api/estudios/historial"
 
 
 def auth(token):
@@ -180,61 +178,3 @@ def test_un_analisis_sin_informe_da_404(api, listo, token_paciente):
     r = api.get(ruta_analisis(listo.analisis_id), token_paciente)
     assert r.status_code == 404
     assert codigo_error(r) == "INFORME_NO_ENCONTRADO"
-
-
-def test_el_paciente_ve_solo_sus_estudios_con_su_informe(api, con_informe, crear_estudio_en, token_paciente):
-    crear_estudio_en(EN_BANDEJA)  # estudio de otro paciente: no tiene que aparecer
-    r = api.get(RUTA_HISTORIAL, token_paciente)
-    assert r.status_code == 200
-    estudios = r.get_json()["estudios"]
-    assert [e["estudio_id"] for e in estudios] == [str(con_informe.estudio_id)]
-    assert estudios[0]["estado"] == "finalizado"
-    assert [(i["analisis_id"], i["numero"], i["es_reanalisis"]) for i in estudios[0]["informes"]] == [
-        (con_informe.analisis_id, 1, False)]
-
-
-def test_el_medico_ve_los_estudios_de_sus_pacientes_del_mas_nuevo_al_mas_viejo(
-        api, con_informe, crear_estudio_en, token_medico):
-    nuevo = crear_estudio_en(EN_BANDEJA)  # mismo médico, otro paciente, sin informe
-    estudios = api.get(RUTA_HISTORIAL, token_medico).get_json()["estudios"]
-    assert [e["estudio_id"] for e in estudios] == [str(nuevo.id), str(con_informe.estudio_id)]
-    assert estudios[0]["informes"] == []
-    assert len(estudios[1]["informes"]) == 1
-
-
-def test_otro_medico_no_ve_estudios_ajenos(api, crear_usuario, con_informe):
-    crear_usuario(rol=RolUsuario.medico, correo="otro.medico@exoma.test")
-    token = api.token(correo="otro.medico@exoma.test")
-    r = api.get(RUTA_HISTORIAL, token)
-    assert r.status_code == 200
-    assert r.get_json()["estudios"] == []
-
-
-def test_un_estudio_sin_informe_figura_con_la_lista_vacia(api, listo, token_paciente):
-    estudios = api.get(RUTA_HISTORIAL, token_paciente).get_json()["estudios"]
-    assert len(estudios) == 1
-    assert estudios[0]["estado"] == "en_analisis_de_un_bioinformatico"
-    assert estudios[0]["informes"] == []
-
-
-def test_un_reanalisis_suma_su_version_y_el_que_no_tiene_informe_no_figura(api, db, con_informe, token_paciente):
-    nueva = almacenamiento.guardar(db, b"%PDF-reanalisis", "application/pdf", "informe-n2.pdf")
-    db.add(Analisis(estudio_id=con_informe.estudio_id, numero=2, informe_url=nueva,
-                    informe_generado_at=datetime.now(timezone.utc)))
-    db.add(Analisis(estudio_id=con_informe.estudio_id, numero=3))  # en curso: todavía sin informe
-    db.commit()
-
-    informes = api.get(RUTA_HISTORIAL, token_paciente).get_json()["estudios"][0]["informes"]
-    assert [(i["numero"], i["es_reanalisis"]) for i in informes] == [(1, False), (2, True)]  # de la más vieja a la más nueva
-    assert informes[0]["analisis_id"] == con_informe.analisis_id
-
-
-def test_el_historial_no_expone_el_resultado_clinico(api, con_informe, token_paciente):
-    estudio = api.get(RUTA_HISTORIAL, token_paciente).get_json()["estudios"][0]
-    assert "resultado" not in estudio
-    assert "resultado" not in estudio["informes"][0]
-
-
-def test_el_historial_requiere_permiso_y_sesion(api, bio, con_informe):
-    assert api.get(RUTA_HISTORIAL, bio).status_code == 403
-    assert api.client.get(RUTA_HISTORIAL).status_code == 401
