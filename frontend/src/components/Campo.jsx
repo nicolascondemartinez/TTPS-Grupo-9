@@ -2,7 +2,7 @@ import { useId } from 'react'
 import Icono from './Icono.jsx'
 
 // Campo de formulario con etiqueta siempre presente (visible u oculta con etiquetaOculta).
-// Acepta cualquier prop de <input>. Con `opciones` se dibuja un <select>.
+// Acepta cualquier prop de <input>. Con `opciones` ([{ valor, texto, deshabilitada? }]) se dibuja un <select>.
 export default function Campo({ etiqueta, etiquetaOculta = false, ayuda, error, icono, opciones, id, ...props }) {
   const autoId = useId()
   const campoId = id ?? autoId
@@ -11,7 +11,7 @@ export default function Campo({ etiqueta, etiquetaOculta = false, ayuda, error, 
 
   const control = opciones ? (
     <select id={campoId} className="campo" aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...props}>
-      {opciones.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
+      {opciones.map((o) => <option key={o.valor} value={o.valor} disabled={o.deshabilitada}>{o.texto}</option>)}
     </select>
   ) : (
     <input id={campoId} className="campo" aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...props} />

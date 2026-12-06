@@ -118,3 +118,43 @@ def test_variante_con_formato_inesperado(fila):
     bio, _ = real(lambda *_: (200, [fila]))
     with pytest.raises(RespuestaInvalida):
         bio.variantes_por_gen("G")
+
+
+# ---------- Búsqueda y validación de genes ----------
+
+def test_buscar_genes_pide_por_prefijo_ordenado_y_con_limite():
+    bio, sesion = real(lambda *_: (200, [{"simbolo": "GAA"}, {"simbolo": "GAB1"}]))
+    assert bio.buscar_genes(" ga ", 5) == ["GAA", "GAB1"]
+    method, path, kwargs = sesion.pedidos[0]
+    assert (method, path) == ("GET", "/gen")
+    assert kwargs["params"] == {"simbolo": "ilike.ga*", "select": "simbolo", "order": "simbolo", "limit": 5}
+
+
+@pytest.mark.parametrize("prefijo", ["", "A_", "GA%", "GA*", "G A"])
+def test_buscar_genes_con_comodines_o_espacios_no_consulta(prefijo):
+    bio, sesion = real(lambda *_: (200, [{"simbolo": "X"}]))
+    assert bio.buscar_genes(prefijo) == []
+    assert sesion.pedidos == []
+
+
+def test_obtener_gen_compara_sin_mayusculas_y_devuelve_el_simbolo_de_apigen():
+    bio, sesion = real(lambda *_: (200, [{"simbolo": "C9orf72"}]))
+    assert bio.obtener_gen("c9ORF72") == "C9orf72"
+    assert sesion.pedidos[0][2]["params"] == {"simbolo": "ilike.c9ORF72", "select": "simbolo"}
+
+
+def test_obtener_gen_inexistente():
+    bio, _ = real(lambda *_: (200, []))
+    assert bio.obtener_gen("NOEXISTE") is None
+
+
+def test_obtener_gen_con_comodin_no_consulta():
+    bio, sesion = real(lambda *_: (200, [{"simbolo": "GLA"}]))
+    assert bio.obtener_gen("GL_") is None
+    assert sesion.pedidos == []
+
+
+def test_gen_con_formato_inesperado():
+    bio, _ = real(lambda *_: (200, [{"otro": "GLA"}]))
+    with pytest.raises(RespuestaInvalida):
+        bio.buscar_genes("GL")

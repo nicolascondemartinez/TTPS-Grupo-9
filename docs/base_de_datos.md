@@ -64,7 +64,11 @@ usá la conexión directa o el session pooler (5432).
 Tope de 10 estudios por lote; grilla de turnos (15 min, L–V, 9–18, sin feriados); coherencia entre `usuario.rol` y su perfil;
 precio (USD 500 hasta 5 genes + USD 30 por gen adicional); `es_pompe_urgente` (Pompe y menor de 4 meses de calendario al dar de alta: `core/clinico/edad.py`);
 al menos una patología en el diagnóstico presuntivo; quién ve los datos clínicos del paciente (su médico y él mismo);
-transiciones válidas de estado; reinicio de `inasistencias` al volver a `creado`.
+transiciones válidas de estado (tabla en `core/estudios/estados.py`; la validación es explícita: un flujo llama a
+`validar_transicion()`, que da 409 `TRANSICION_INVALIDA`, antes de `cambiar_estado_estudio()`, que no valida;
+desde `rechazado` se sale por pago particular o por demanda, `demanda_en_curso`); reinicio de `inasistencias` al volver a `creado`;
+un gen no se repite en un análisis aunque venga de dos orígenes (`core/estudios/genes.py`: queda patología, después
+hallazgo secundario, después manual).
 
 Nota ORM: entre tablas sin `relationship()` SQLAlchemy no garantiza el orden de INSERT dentro de un mismo flush;
 si creás un `Medico` y un `Paciente` en la misma operación, hacé `session.flush()` entre ambos.
