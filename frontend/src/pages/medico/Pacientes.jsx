@@ -71,6 +71,19 @@ export default function Pacientes() {
         </Boton>
       ) : <span className="pacientes__suave">Sin familiograma</span>),
     },
+    {
+      clave: 'estudio',
+      titulo: 'Estudio',
+      render: (p) => (
+        <div className="pacientes__acceso">
+          <Boton variante="ghost" onClick={() => navigate(`/medico/estudios/nuevo?paciente=${p.id}`)}
+            disabled={p.tiene_estudio_en_curso} aria-label={`Dar de alta un estudio para ${p.nombre} ${p.apellido}`}>
+            Nuevo estudio
+          </Boton>
+          {p.tiene_estudio_en_curso && <span className="pacientes__suave">Estudio en curso</span>}
+        </div>
+      ),
+    },
   ]
 
   return (

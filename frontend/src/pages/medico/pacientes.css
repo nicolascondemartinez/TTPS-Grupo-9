@@ -29,6 +29,19 @@
 }
 .alta-paciente__familiograma p { margin: 0; }
 
+/* Alta de estudio */
+.alta-estudio__nota { margin: 8px 0 0; }
+.alta-estudio__genes { display: flex; flex-direction: column; gap: 12px; }
+.alta-estudio__patologia { display: flex; flex-direction: column; gap: 6px; }
+.alta-estudio__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.alta-estudio__total { margin: 0; padding-top: 10px; border-top: 1px solid var(--borde-campo); }
+.alta-estudio__paciente { display: flex; flex-direction: column; gap: 2px; }
+.alta-estudio__pompe {
+  display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; font-size: 14px;
+  border: 1px solid #fed7aa; border-radius: var(--radio-campo); background: #fff7ed;
+}
+.alta-estudio__pompe-opcion { flex: none; border-color: #fed7aa; background: #fff7ed; }
+
 /* Celular: una columna y botones a todo el ancho */
 @media (max-width: 820px) {
   .alta-paciente__grilla { grid-template-columns: 1fr; }
