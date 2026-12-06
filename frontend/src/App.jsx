@@ -4,6 +4,7 @@ import Design from './design/Design.jsx'
 import AppLayout from './layout/AppLayout.jsx'
 import { MENU } from './constants/roles.js'
 import CambioContrasena from './pages/acceso/CambioContrasena.jsx'
+import Cupones from './pages/gerente/Cupones.jsx'
 import FormularioPatologia from './pages/gerente/FormularioPatologia.jsx'
 import Patologias from './pages/gerente/Patologias.jsx'
 import AltaEstudio from './pages/medico/AltaEstudio.jsx'
@@ -12,6 +13,7 @@ import Estudios from './pages/medico/Estudios.jsx'
 import EstudioDetalle from './pages/medico/EstudioDetalle.jsx'
 import MisEstudios from './pages/paciente/MisEstudios.jsx'
 import AltaPaciente from './pages/medico/AltaPaciente.jsx'
+import CuponesMedico from './pages/medico/Cupones.jsx'
 import PacientesMedico from './pages/medico/Pacientes.jsx'
 import Ingreso from './pages/acceso/Ingreso.jsx'
 import Registro from './pages/acceso/Registro.jsx'
@@ -56,6 +58,7 @@ export default function App() {
           {/* Pantallas reales: van acá, antes de las rutas provisorias */}
           <Route path="/avisos" element={<Avisos />} />
           <Route path="/gerente/patologias" element={<Patologias />} />
+          <Route path="/gerente/cupones" element={<Cupones />} />
           <Route path="/paciente/pagos" element={<PresupuestoPago />} />
           <Route path="/paciente/turno" element={<Turno />} />
           <Route path="/administrativo/presupuestos" element={<Presupuestos />} />
@@ -72,6 +75,7 @@ export default function App() {
           <Route path="/medico/estudios" element={<Estudios />} />
           <Route path="/medico/estudios/:id" element={<EstudioDetalle />} />
           <Route path="/paciente/estudios" element={<MisEstudios />} />
+          <Route path="/medico/cupones" element={<CuponesMedico />} />
 
           {rutasDelMenu.map((ruta) => <Route key={ruta} path={ruta} element={<EnConstruccion />} />)}
           <Route path="*" element={<EnConstruccion titulo="Página no encontrada" />} />
