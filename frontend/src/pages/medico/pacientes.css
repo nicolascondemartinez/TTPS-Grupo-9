@@ -34,7 +34,12 @@
 .alta-estudio__genes { display: flex; flex-direction: column; gap: 12px; }
 .alta-estudio__patologia { display: flex; flex-direction: column; gap: 6px; }
 .alta-estudio__chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.alta-estudio__total { margin: 0; padding-top: 10px; border-top: 1px solid var(--borde-campo); }
+.alta-estudio__total { padding-top: 10px; border-top: 1px solid var(--borde-campo); display: flex; flex-direction: column; gap: 6px; }
+.alta-estudio__total p { margin: 0; }
+.alta-estudio__aviso { font-size: 14px; padding: 8px 12px; border-radius: var(--radio-campo); background: #fff7ed; border: 1px solid #fed7aa; }
+.alta-estudio__seccion { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.alta-estudio__check { align-self: flex-start; }
+.alta-estudio__ver { border: 0; background: none; padding: 0; color: #6d28d9; font: inherit; text-decoration: underline; cursor: pointer; }
 .alta-estudio__paciente { display: flex; flex-direction: column; gap: 2px; }
 .alta-estudio__pompe {
   display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; font-size: 14px;

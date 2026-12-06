@@ -1,6 +1,6 @@
 """Adaptador real del módulo 5 (Apigen, PostgREST sobre Supabase)."""
 from src.adapters import HttpClient, RespuestaInvalida, SolicitudRechazada
-from src.adapters.bioinformatica.interfaz import Variante
+from src.adapters.bioinformatica.interfaz import LIMITE_BUSQUEDA, Variante, prefijo_valido
 from src.core.enums import ClasificacionVariante
 
 GRUPO_ID = "grupo9"
@@ -65,6 +65,27 @@ class BioinformaticaReal:
             variantes.extend(self._variante(fila) for fila in filas)
             if len(filas) < TAMANO_PAGINA:
                 return variantes
+
+    def buscar_genes(self, prefijo: str, limite: int = LIMITE_BUSQUEDA) -> list[str]:
+        if not prefijo_valido(prefijo):
+            return []
+        filas = self.http.get("/gen", params={
+            "simbolo": f"ilike.{prefijo.strip()}*", "select": "simbolo", "order": "simbolo", "limit": limite,
+        })
+        return self._simbolos(filas)
+
+    def obtener_gen(self, simbolo: str) -> str | None:
+        # ilike sin comodines = igualdad sin distinguir mayúsculas (eq distingue: "gla" no encuentra "GLA").
+        if not prefijo_valido(simbolo):
+            return None
+        filas = self._simbolos(self.http.get("/gen", params={"simbolo": f"ilike.{simbolo.strip()}", "select": "simbolo"}))
+        return filas[0] if filas else None
+
+    def _simbolos(self, filas) -> list[str]:
+        try:
+            return [fila["simbolo"] for fila in filas]
+        except (KeyError, TypeError):
+            raise RespuestaInvalida(self.http.modulo, {"motivo": "gen"})
 
     def _variante(self, fila) -> Variante:
         try:

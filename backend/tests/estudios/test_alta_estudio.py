@@ -228,7 +228,7 @@ HOY = date(2026, 12, 5)
 
 def alta_directa(db, medico, paciente, nombres, patologias, pompe_urgente=False):
     datos = {"paciente_id": str(paciente.id), "patologia_ids": [str(patologias[n].id) for n in nombres],
-             "pompe_urgente": pompe_urgente}
+             "pompe_urgente": pompe_urgente, "hallazgos_secundarios": False, "genes_manuales": []}
     return alta_service.dar_de_alta(db, datos, medico, hoy=HOY)
 
 
@@ -303,3 +303,106 @@ def test_el_listado_indica_que_pacientes_tienen_un_estudio_en_curso(api, db, tok
     db.commit()
     pacientes = {p["id"]: p["tiene_estudio_en_curso"] for p in api.get("/api/pacientes", token).get_json()["pacientes"]}
     assert pacientes == {str(con.id): True, str(sin.id): False, str(finalizado.id): False}
+
+
+# ---------- Hallazgos secundarios y genes manuales (#18) ----------
+
+def alta_con(api, token, paciente, patologias, nombres=("Fabry",), **extra):
+    cuerpo = {"paciente_id": str(paciente.id), "patologia_ids": [str(patologias[n].id) for n in nombres], **extra}
+    return api.client.post("/api/estudios", json=cuerpo, headers={"Authorization": f"Bearer {token}"})
+
+
+def test_con_hallazgos_secundarios_se_suman_sus_genes_y_queda_marcado(api, db, token, crear_paciente, patologias):
+    from src.adapters.bioinformatica.mock import GENES_HALLAZGOS_SECUNDARIOS
+    r = alta_con(api, token, crear_paciente(), patologias, hallazgos_secundarios=True)
+    assert r.status_code == 201, r.get_json()
+    datos = r.get_json()
+    assert datos["incluye_hallazgos_secundarios"] is True
+    origenes = {g["simbolo"]: g["origen"] for g in datos["genes"]}
+    assert origenes["GLA"] == "patologia"
+    assert all(origenes[g] == "hallazgo_secundario" for g in GENES_HALLAZGOS_SECUNDARIOS)
+    assert datos["cantidad_genes"] == 1 + len(GENES_HALLAZGOS_SECUNDARIOS)
+    assert db.get(Estudio, datos["id"]).analisis[0].incluye_hallazgos_secundarios
+
+
+def test_sin_hallazgos_no_se_suman(api, token, crear_paciente, patologias):
+    datos = alta_con(api, token, crear_paciente(), patologias, hallazgos_secundarios=False).get_json()
+    assert datos["incluye_hallazgos_secundarios"] is False
+    assert [g["simbolo"] for g in datos["genes"]] == ["GLA"]
+
+
+def test_los_genes_manuales_quedan_como_manuales_y_escritos_como_en_bioinformatica(api, token, crear_paciente,
+                                                                                  patologias):
+    r = alta_con(api, token, crear_paciente(), patologias, genes_manuales=["cftr", "C9ORF72"])
+    assert r.status_code == 201, r.get_json()
+    assert r.get_json()["genes"] == [
+        {"simbolo": "C9orf72", "origen": "manual"}, {"simbolo": "CFTR", "origen": "manual"},
+        {"simbolo": "GLA", "origen": "patologia"},
+    ]
+
+
+def test_un_gen_manual_que_ya_viene_por_la_patologia_no_se_repite(api, token, crear_paciente, patologias):
+    datos = alta_con(api, token, crear_paciente(), patologias, genes_manuales=["gla"]).get_json()
+    assert datos["genes"] == [{"simbolo": "GLA", "origen": "patologia"}]
+
+
+def test_un_gen_manual_que_no_existe_da_400_y_no_crea_nada(api, db, token, crear_paciente, patologias):
+    r = alta_con(api, token, crear_paciente(), patologias, genes_manuales=["CFTR", "NOEXISTE"])
+    assert r.status_code == 400
+    [campo] = r.get_json()["error"]["detalle"]["campos"]
+    assert campo["campo"] == "genes_manuales[1]" and "NOEXISTE" in campo["problema"]
+    assert db.scalar(select(func.count()).select_from(Estudio)) == 0
+
+
+@pytest.mark.parametrize("extra,campo", [
+    ({"genes_manuales": "CFTR"}, "genes_manuales"),
+    ({"genes_manuales": ["GL_A"]}, "genes_manuales[0]"),
+    ({"genes_manuales": [f"G{i}" for i in range(51)]}, "genes_manuales"),
+    ({"hallazgos_secundarios": "si"}, "hallazgos_secundarios"),
+])
+def test_valida_hallazgos_y_genes_manuales(api, token, crear_paciente, patologias, extra, campo):
+    r = alta_con(api, token, crear_paciente(), patologias, **extra)
+    assert r.status_code == 400
+    assert campo in [c["campo"] for c in r.get_json()["error"]["detalle"]["campos"]]
+
+
+def test_la_vista_previa_muestra_cada_origen_el_total_y_el_monto(api, token, patologias):
+    from src.adapters.bioinformatica.mock import GENES_HALLAZGOS_SECUNDARIOS
+    r = api.get(f"/api/estudios/genes?patologias={patologias['Fabry'].id}&hallazgos=true&manuales=CFTR,gla", token)
+    assert r.status_code == 200, r.get_json()
+    datos = r.get_json()
+    assert datos["hallazgos_secundarios"] == list(GENES_HALLAZGOS_SECUNDARIOS)
+    assert datos["genes_manuales"] == ["CFTR", "GLA"]
+    total = 1 + len(GENES_HALLAZGOS_SECUNDARIOS) + 1  # GLA (patología), hallazgos, CFTR (GLA manual no se repite)
+    assert datos["cantidad_genes"] == total
+    assert datos["monto_estimado"] == str(500 + 30 * (total - 5)) + ".00"
+
+
+def test_la_vista_previa_con_hasta_5_genes_cuesta_el_precio_base(api, token, patologias):
+    datos = api.get(f"/api/estudios/genes?patologias={patologias['Fabry'].id}", token).get_json()
+    assert datos["monto_estimado"] == "500.00"
+
+
+def test_la_vista_previa_rechaza_genes_manuales_inexistentes(api, token, patologias):
+    r = api.get(f"/api/estudios/genes?patologias={patologias['Fabry'].id}&manuales=NOEXISTE", token)
+    assert r.status_code == 400
+
+
+def test_buscar_genes(api, token):
+    assert api.get("/api/genes?q=ga", token).get_json()["genes"] == ["GAA", "GAB1", "GAB2", "GALC"]
+
+
+@pytest.mark.parametrize("q", ["", "g", "G_", "G%25"])
+def test_buscar_genes_corto_o_con_comodines_no_consulta(api, token, q, monkeypatch):
+    def no_llamar():
+        raise AssertionError("no tenía que consultar a bioinformática")
+
+    import src.web.controllers.estudios as controlador
+    monkeypatch.setattr(controlador, "get_bioinformatica", no_llamar)
+    r = api.get(f"/api/genes?q={q}", token)
+    assert r.status_code == 200 and r.get_json()["genes"] == []
+
+
+def test_buscar_genes_solo_medico(api, crear_usuario):
+    crear_usuario(rol=RolUsuario.administrativo, correo=ADMINISTRATIVO)
+    assert api.get("/api/genes?q=ga", api.token(correo=ADMINISTRATIVO)).status_code == 403

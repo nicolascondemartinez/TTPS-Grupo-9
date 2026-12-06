@@ -19,8 +19,13 @@ def test_un_gen_repetido_en_el_mismo_origen_queda_una_vez():
 
 
 def test_compara_sin_mayusculas_ni_espacios_y_descarta_vacios():
-    genes = unificar_genes(por_patologia=["GLA"], manuales=[" gla ", "tp53", "  "])
+    genes = unificar_genes(por_patologia=["GLA"], manuales=[" gla ", "TP53", "  "])
     assert genes == {"GLA": OrigenGen.patologia, "TP53": OrigenGen.manual}
+
+
+def test_conserva_el_simbolo_como_llega():
+    # Hay genes con minúsculas en su símbolo oficial: no se pasan a mayúsculas.
+    assert unificar_genes(manuales=["C9orf72", "C9ORF72"]) == {"C9orf72": OrigenGen.manual}
 
 
 def test_excluir_saca_los_genes_ya_pedidos():

@@ -1,7 +1,9 @@
 """Alta del estudio por el médico tratante (escenario "Dar de alta el estudio").
 
 1. El paciente tiene que ser uno que el médico puede ver, y no tener otro estudio sin finalizar.
-2. Los genes de cada patología sospechada se piden a bioinformática (módulo 5): nunca se toman del front.
+2. Los genes se piden a bioinformática (módulo 5): los de cada patología sospechada, los de hallazgos secundarios
+   si el médico los pide, y los manuales se validan uno por uno (tienen que existir en el módulo). Un gen que llega
+   por dos lados queda una vez (genes.unificar_genes).
 3. Estudio en estado Creado, con su análisis original (número 1), sus patologías y sus genes; un solo commit.
    No hace falta avisar al administrativo: el estudio le aparece en "Presupuestos pendientes" (estado Creado
    y sin presupuesto).
@@ -9,7 +11,9 @@
 Pompe urgente (con Pompe entre las patologías sospechadas, edad el día del alta del estudio): menor de 4 meses es
 automático; desde los 4 y antes de los 5 lo decide el médico; desde los 5 no es urgente.
 """
+from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,6 +25,7 @@ from src.core.clinico.service import obtener_patologia
 from src.core.common.errors import ApiError, validation_error
 from src.core.enums import EstadoEstudio, OrigenGen
 from src.core.estudios.genes import unificar_genes
+from src.core.pagos.service import precio
 from src.core.models import (Analisis, AnalisisGen, AnalisisPatologia, Estudio, Gen, Medico, Paciente, Patologia,
                              Usuario)
 
@@ -32,24 +37,61 @@ POMPE_OPCIONAL = "opcional"
 POMPE_NO = "no"
 
 
-def genes_por_patologia(patologias: list[Patologia], bioinformatica: Bioinformatica | None = None) -> dict:
-    """{patología: [símbolos]} desde bioinformática, en el orden de `patologias`."""
+@dataclass
+class GenesPedidos:
+    """Los genes del análisis según su origen y la lista final sin repetidos ({símbolo: origen})."""
+    por_patologia: dict  # {Patologia: [símbolos]}
+    hallazgos_secundarios: list[str] = field(default_factory=list)
+    manuales: list[str] = field(default_factory=list)
+    genes: dict[str, OrigenGen] = field(default_factory=dict)
+
+    @property
+    def monto_estimado(self) -> Decimal | None:
+        """Con la regla de precios de pagos (Persona 3); el presupuesto final lo emite el administrativo."""
+        return precio(len(self.genes)) if self.genes else None
+
+
+def validar_genes_manuales(simbolos: list[str], bioinformatica: Bioinformatica) -> list[str]:
+    """Cada gen tiene que existir en bioinformática; vuelven escritos como los guarda el módulo. 400 con los que no."""
+    encontrados, problemas = [], []
+    for i, simbolo in enumerate(simbolos):
+        gen = bioinformatica.obtener_gen(simbolo)
+        if gen is None:
+            problemas.append({"campo": f"genes_manuales[{i}]", "problema": f"el gen {simbolo} no existe en bioinformática"})
+        else:
+            encontrados.append(gen)
+    if problemas:
+        raise validation_error(problemas)
+    return encontrados
+
+
+def armar_genes(patologias: list[Patologia], hallazgos_secundarios: bool = False, manuales: list[str] = (),
+                bioinformatica: Bioinformatica | None = None) -> GenesPedidos:
     bioinformatica = bioinformatica or get_bioinformatica()
-    return {p: bioinformatica.genes_por_patologia(p.nombre) for p in patologias}
+    pedidos = GenesPedidos(
+        por_patologia={p: bioinformatica.genes_por_patologia(p.nombre) for p in patologias},
+        hallazgos_secundarios=bioinformatica.genes_hallazgos_secundarios() if hallazgos_secundarios else [],
+        manuales=validar_genes_manuales(list(manuales), bioinformatica),
+    )
+    pedidos.genes = unificar_genes(
+        por_patologia=[g for lista in pedidos.por_patologia.values() for g in lista],
+        hallazgos_secundarios=pedidos.hallazgos_secundarios,
+        manuales=pedidos.manuales,
+    )
+    return pedidos
 
 
-def vista_previa(session: Session, patologia_ids: list[str], medico: Usuario, paciente_id: str | None = None,
-                 hoy: date | None = None,
-                 bioinformatica: Bioinformatica | None = None) -> tuple[dict, dict[str, OrigenGen], str | None]:
-    """Lo que el médico ve antes de confirmar: los genes de cada patología, el total sin repetidos y, si se indica
-    el paciente, la regla del Pompe urgente (automatico, opcional o no)."""
-    patologias = [obtener_patologia(session, i) for i in patologia_ids]
+def vista_previa(session: Session, datos: dict, medico: Usuario, hoy: date | None = None,
+                 bioinformatica: Bioinformatica | None = None) -> tuple[GenesPedidos, str | None]:
+    """Lo que el médico ve antes de confirmar: los genes por origen, el total sin repetidos, el monto estimado y,
+    si se indica el paciente, la regla del Pompe urgente (automatico, opcional o no).
+    `datos` = {patologia_ids, paciente_id (o None), hallazgos_secundarios, genes_manuales} ya validados."""
+    patologias = [obtener_patologia(session, i) for i in datos["patologia_ids"]]
     regla = None
-    if paciente_id is not None:
-        paciente = obtener_paciente_visible(session, paciente_id, medico)
+    if datos["paciente_id"] is not None:
+        paciente = obtener_paciente_visible(session, datos["paciente_id"], medico)
         regla = regla_pompe_urgente(patologias, paciente, hoy or date.today())
-    por_patologia = genes_por_patologia(patologias, bioinformatica)
-    return por_patologia, unificar_genes(por_patologia=[g for genes in por_patologia.values() for g in genes]), regla
+    return armar_genes(patologias, datos["hallazgos_secundarios"], datos["genes_manuales"], bioinformatica), regla
 
 
 def estudio_sin_finalizar(session: Session, paciente: Paciente) -> Estudio | None:
@@ -102,7 +144,8 @@ def _gen_en_cache(session: Session, simbolo: str) -> Gen:
 
 def dar_de_alta(session: Session, datos: dict, medico: Usuario, hoy: date | None = None,
                 bioinformatica: Bioinformatica | None = None) -> Estudio:
-    """`datos` = {paciente_id, patologia_ids, pompe_urgente} ya validados. Devuelve el estudio creado."""
+    """`datos` = {paciente_id, patologia_ids, pompe_urgente, hallazgos_secundarios, genes_manuales} ya validados.
+    Devuelve el estudio creado."""
     hoy = hoy or date.today()
     if session.get(Medico, medico.id) is None:
         raise ApiError(409, "SIN_PERFIL_MEDICO", "Tu usuario no tiene perfil de médico (matrícula): pedí que lo carguen")
@@ -113,8 +156,7 @@ def dar_de_alta(session: Session, datos: dict, medico: Usuario, hoy: date | None
 
     patologias = [obtener_patologia(session, i) for i in datos["patologia_ids"]]
     urgente = es_pompe_urgente(regla_pompe_urgente(patologias, paciente, hoy), datos["pompe_urgente"])
-    por_patologia = genes_por_patologia(patologias, bioinformatica)
-    genes = unificar_genes(por_patologia=[g for lista in por_patologia.values() for g in lista])
+    genes = armar_genes(patologias, datos["hallazgos_secundarios"], datos["genes_manuales"], bioinformatica).genes
     if not genes:
         raise ApiError(409, "SIN_GENES", "Bioinformática no tiene genes para las patologías elegidas",
                        {"patologias": [p.nombre for p in patologias]})
@@ -124,7 +166,8 @@ def dar_de_alta(session: Session, datos: dict, medico: Usuario, hoy: date | None
                           es_pompe_urgente=urgente)
         session.add(estudio)
         session.flush()
-        analisis = Analisis(estudio_id=estudio.id, numero=1)
+        analisis = Analisis(estudio_id=estudio.id, numero=1,
+                            incluye_hallazgos_secundarios=datos["hallazgos_secundarios"])
         session.add(analisis)
         session.flush()
         for patologia in patologias:

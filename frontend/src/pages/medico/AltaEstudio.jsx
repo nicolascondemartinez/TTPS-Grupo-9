@@ -4,6 +4,7 @@ import { api } from '../../api/client.js'
 import Boton from '../../components/Boton.jsx'
 import Campo from '../../components/Campo.jsx'
 import Chip from '../../components/Chip.jsx'
+import SelectorGenes from '../../components/SelectorGenes.jsx'
 import EncabezadoPagina from '../../components/EncabezadoPagina.jsx'
 import { useNotificar } from '../../components/Notificaciones.jsx'
 import Tarjeta from '../../components/Tarjeta.jsx'
@@ -11,10 +12,14 @@ import { mensajeDeError } from '../acceso/errores.js'
 import './pacientes.css'
 
 const LISTADO = '/medico/pacientes'
+const GENES_INCLUIDOS = 5 // hasta 5 genes, precio base (la regla de precios es de pagos)
+const ORIGEN = { patologia: 'una patología', hallazgo_secundario: 'hallazgos secundarios', manual: 'manual' }
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
 
 // Médico tratante: alta de un estudio (escenario "Dar de alta el estudio"). Elige el paciente (o viene elegido
 // desde Pacientes) y las patologías sospechadas, ve los genes que trae bioinformática y confirma: el estudio queda
 // en estado Creado. Con Pompe: menor de 4 meses es urgente automático; de 4 a 5 meses decide el médico.
+// También puede sumar los genes de hallazgos secundarios y genes manuales (elegidos de bioinformática).
 export default function AltaEstudio() {
   const navigate = useNavigate()
   const notificar = useNotificar()
@@ -25,6 +30,9 @@ export default function AltaEstudio() {
   const [pacienteId, setPacienteId] = useState(pacienteFijo || '')
   const [pompeUrgente, setPompeUrgente] = useState(false)
   const [patologiaIds, setPatologiaIds] = useState([])
+  const [hallazgos, setHallazgos] = useState(false)
+  const [verHallazgos, setVerHallazgos] = useState(false)
+  const [manuales, setManuales] = useState([])
   const [genes, setGenes] = useState({ estado: 'vacio' }) // vacio | cargando | listo | error
   const [errores, setErrores] = useState({})
   const [errorGeneral, setErrorGeneral] = useState('')
@@ -44,18 +52,23 @@ export default function AltaEstudio() {
     }
   }, [pacienteId, pacientes, patologias])
 
-  // Vista previa de los genes (y de la regla del Pompe urgente) cada vez que cambian el paciente o las patologías.
+  // La decisión del Pompe urgente se vuelve a tomar si cambian el paciente o las patologías.
+  useEffect(() => { setPompeUrgente(false) }, [patologiaIds, pacienteId])
+
+  // Vista previa: genes por origen, total, monto estimado y regla del Pompe urgente.
   useEffect(() => {
-    setPompeUrgente(false)
     if (patologiaIds.length === 0) { setGenes({ estado: 'vacio' }); return undefined }
     let vigente = true
-    setGenes({ estado: 'cargando' })
-    const conPaciente = pacienteId ? `&paciente=${pacienteId}` : ''
-    api.get(`/estudios/genes?patologias=${patologiaIds.join(',')}${conPaciente}`)
+    setGenes((g) => ({ ...g, estado: 'cargando' }))
+    const consulta = new URLSearchParams({ patologias: patologiaIds.join(',') })
+    if (pacienteId) consulta.set('paciente', pacienteId)
+    if (hallazgos) consulta.set('hallazgos', 'true')
+    if (manuales.length) consulta.set('manuales', manuales.join(','))
+    api.get(`/estudios/genes?${consulta}`)
       .then((d) => vigente && setGenes({ estado: 'listo', ...d }))
       .catch((e) => vigente && setGenes({ estado: 'error', mensaje: mensajeDeError(e) }))
     return () => { vigente = false }
-  }, [patologiaIds, pacienteId])
+  }, [patologiaIds, pacienteId, hallazgos, manuales])
 
   function alternarPatologia(id) {
     setPatologiaIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
@@ -77,6 +90,8 @@ export default function AltaEstudio() {
         paciente_id: pacienteId,
         patologia_ids: patologiaIds,
         pompe_urgente: genes.pompe_urgente === 'opcional' && pompeUrgente,
+        hallazgos_secundarios: hallazgos,
+        genes_manuales: manuales,
       })
       const paciente = pacientes.find((p) => p.id === pacienteId)
       notificar(`Estudio dado de alta para ${paciente?.nombre ?? ''} ${paciente?.apellido ?? ''}, con ${estudio.cantidad_genes} `
@@ -84,7 +99,9 @@ export default function AltaEstudio() {
       navigate(LISTADO)
     } catch (e) {
       const campos = e.data?.error?.detalle?.campos
-      if (campos) setErrores(Object.fromEntries(campos.map((c) => [c.campo, c.problema])))
+      if (campos) {
+        setErrores(Object.fromEntries(campos.map((c) => [c.campo.startsWith('genes_manuales') ? 'genes_manuales' : c.campo, c.problema])))
+      }
       else setErrorGeneral(mensajeDeError(e))
     } finally {
       setEnviando(false)
@@ -92,6 +109,10 @@ export default function AltaEstudio() {
   }
 
   const paciente = pacientes.find((p) => p.id === pacienteId)
+  const listo = genes.estado === 'listo' || (genes.estado === 'cargando' && genes.genes)
+  // Genes manuales que no suman porque ya vienen por una patología o por hallazgos secundarios.
+  const origenDe = Object.fromEntries((genes.genes ?? []).map((g) => [g.simbolo.toUpperCase(), g.origen]))
+  const yaIncluidos = manuales.filter((g) => origenDe[g.toUpperCase()] && origenDe[g.toUpperCase()] !== 'manual')
   const opcionesPacientes = [
     { valor: '', texto: pacientes.length ? 'Elegí un paciente' : 'No tenés pacientes dados de alta' },
     ...pacientes.map((p) => ({ valor: p.id, texto: `${p.apellido}, ${p.nombre} (DNI ${p.dni})` })),
@@ -142,9 +163,9 @@ export default function AltaEstudio() {
 
         <Tarjeta titulo="Genes a analizar" subtitulo="Los trae bioinformática según las patologías elegidas">
           {genes.estado === 'vacio' && <p className="pacientes__suave">Elegí una patología para ver sus genes.</p>}
-          {genes.estado === 'cargando' && <p role="status" className="pacientes__suave">Consultando a bioinformática…</p>}
+          {genes.estado === 'cargando' && !genes.genes && <p role="status" className="pacientes__suave">Consultando a bioinformática…</p>}
           {genes.estado === 'error' && <p role="alert" className="pacientes__error">{genes.mensaje}</p>}
-          {genes.estado === 'listo' && (
+          {listo && (
             <div className="alta-estudio__genes">
               {genes.patologias.map((p) => (
                 <div key={p.id} className="alta-estudio__patologia">
@@ -155,9 +176,55 @@ export default function AltaEstudio() {
                   </div>
                 </div>
               ))}
-              <p className="alta-estudio__total" aria-live="polite">
-                Total: <strong>{genes.cantidad_genes} {genes.cantidad_genes === 1 ? 'gen' : 'genes'}</strong>
+            </div>
+          )}
+
+          <div className="alta-estudio__seccion">
+            <SelectorGenes etiqueta="Agregar genes manualmente" valor={manuales} error={errores.genes_manuales}
+              disabled={patologiaIds.length === 0}
+              ayuda="Opcional. Solo se pueden elegir genes que existen en bioinformática."
+              onChange={(lista) => { setManuales(lista); setErrores((x) => ({ ...x, genes_manuales: undefined })) }} />
+            {yaIncluidos.length > 0 && (
+              <p className="pacientes__suave alta-estudio__nota">
+                {yaIncluidos.map((g) => `${g} ya está incluido por ${ORIGEN[origenDe[g.toUpperCase()]]}`).join('. ')}: no suma al total.
               </p>
+            )}
+          </div>
+
+          <div className="alta-estudio__seccion">
+            <label className="alta-paciente__opcion alta-paciente__opcion--chica alta-estudio__check">
+              <input type="checkbox" checked={hallazgos} disabled={patologiaIds.length === 0}
+                onChange={(e) => { setHallazgos(e.target.checked); setVerHallazgos(false) }} />
+              <span>Evaluar hallazgos secundarios</span>
+            </label>
+            {hallazgos && listo && (
+              <div className="alta-estudio__patologia">
+                <span>
+                  <strong>{plural(genes.hallazgos_secundarios.length, 'gen', 'genes')} de hallazgos secundarios</strong>{' '}
+                  <button type="button" className="alta-estudio__ver" onClick={() => setVerHallazgos((v) => !v)} aria-expanded={verHallazgos}>
+                    {verHallazgos ? 'Ocultar lista' : 'Ver lista'}
+                  </button>
+                </span>
+                {verHallazgos && (
+                  <div className="alta-estudio__chips">{genes.hallazgos_secundarios.map((g) => <Chip key={g}>{g}</Chip>)}</div>
+                )}
+              </div>
+            )}
+          </div>
+
+
+          {listo && (
+            <div className="alta-estudio__total" aria-live="polite">
+              <p>
+                Total: <strong>{plural(genes.cantidad_genes, 'gen', 'genes')}</strong>
+                {genes.monto_estimado && <> · Estimado: <strong>USD {genes.monto_estimado}</strong></>}
+              </p>
+              {genes.cantidad_genes > GENES_INCLUIDOS && (
+                <p className="alta-estudio__aviso">
+                  Más de {GENES_INCLUIDOS} genes encarece el estudio: USD 500 hasta {GENES_INCLUIDOS} genes y USD 30 por cada gen
+                  adicional. El presupuesto final lo emite el administrativo.
+                </p>
+              )}
             </div>
           )}
         </Tarjeta>
