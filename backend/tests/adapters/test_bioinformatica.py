@@ -58,3 +58,28 @@ def test_gen_desconocido_devuelve_lista_vacia(mock):
 def test_modificar_la_lista_devuelta_no_altera_el_mock(mock):
     mock.genes_hallazgos_secundarios().clear()
     assert mock.genes_hallazgos_secundarios()
+
+
+# ---------- Búsqueda y validación de genes ----------
+
+def test_buscar_genes_por_prefijo_sin_distinguir_mayusculas(mock):
+    assert mock.buscar_genes("ga") == ["GAA", "GAB1", "GAB2", "GALC"]
+
+
+def test_buscar_genes_respeta_el_limite(mock):
+    assert len(mock.buscar_genes("G", limite=2)) == 2
+
+
+def test_buscar_genes_con_comodines_devuelve_vacio(mock):
+    assert mock.buscar_genes("G_") == []
+
+
+def test_obtener_gen_devuelve_el_simbolo_como_lo_guarda_el_modulo(mock):
+    assert mock.obtener_gen(" gla ") == "GLA"
+    assert mock.obtener_gen("c9ORF72") == "C9orf72"
+    assert mock.obtener_gen("NOEXISTE") is None
+
+
+def test_los_genes_de_patologias_y_hallazgos_se_pueden_buscar(mock):
+    genes = [g for p in PATOLOGIAS for g in mock.genes_por_patologia(p)] + mock.genes_hallazgos_secundarios()
+    assert all(mock.obtener_gen(g) == g for g in genes)

@@ -9,6 +9,7 @@ from src.core.clinico import familiares as familiares_service
 from src.core.clinico import pacientes as pacientes_service
 from src.core.clinico.validation import validar_alta_paciente
 from src.core.database import get_db
+from src.core.estudios.alta import pacientes_con_estudio_en_curso
 from src.web.security import require_auth, require_permission
 from src.web.views.paciente_view import paciente_resumen_view, pacientes_view
 
@@ -41,8 +42,10 @@ def _url_ingreso() -> str:
 @bp.get("/pacientes")
 @require_permission("paciente_listar")
 def listar():
-    """Los pacientes que dio de alta el médico logueado."""
-    return pacientes_view(pacientes_service.listar_pacientes(get_db(), g.usuario))
+    """Los pacientes que dio de alta el médico logueado, con si tienen un estudio sin finalizar."""
+    db = get_db()
+    pacientes = pacientes_service.listar_pacientes(db, g.usuario)
+    return pacientes_view(pacientes, pacientes_con_estudio_en_curso(db, [p.usuario_id for p in pacientes]))
 
 
 @bp.get("/parentescos")

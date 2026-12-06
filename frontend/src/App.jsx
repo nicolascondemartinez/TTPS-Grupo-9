@@ -6,6 +6,11 @@ import { MENU } from './constants/roles.js'
 import CambioContrasena from './pages/acceso/CambioContrasena.jsx'
 import FormularioPatologia from './pages/gerente/FormularioPatologia.jsx'
 import Patologias from './pages/gerente/Patologias.jsx'
+import AltaEstudio from './pages/medico/AltaEstudio.jsx'
+import Reanalisis from './pages/medico/Reanalisis.jsx'
+import Estudios from './pages/medico/Estudios.jsx'
+import EstudioDetalle from './pages/medico/EstudioDetalle.jsx'
+import MisEstudios from './pages/paciente/MisEstudios.jsx'
 import AltaPaciente from './pages/medico/AltaPaciente.jsx'
 import PacientesMedico from './pages/medico/Pacientes.jsx'
 import Ingreso from './pages/acceso/Ingreso.jsx'
@@ -27,7 +32,6 @@ import Estudios from './pages/administrativo/Estudios.jsx'
 import EstudiosAAnalizar from './pages/bioinformatico/Estudios.jsx'
 import Analisis from './pages/bioinformatico/Analisis.jsx'
 import Resultados from './pages/paciente/Resultados.jsx'
-import EstudiosMedico from './pages/medico/Estudios.jsx'
 
 // Lleva a cada usuario a la primera pantalla de su rol (solo se renderiza con sesión: lo garantiza RutaProtegida).
 function Inicio() {
@@ -69,7 +73,11 @@ export default function App() {
           <Route path="/gerente/patologias/:id" element={<FormularioPatologia />} />
           <Route path="/medico/pacientes" element={<PacientesMedico />} />
           <Route path="/medico/pacientes/nuevo" element={<AltaPaciente />} />
-          <Route path="/medico/estudios" element={<EstudiosMedico />} />
+          <Route path="/medico/estudios/nuevo" element={<AltaEstudio />} />
+          <Route path="/medico/estudios/:id/reanalisis" element={<Reanalisis />} />
+          <Route path="/medico/estudios" element={<Estudios />} />
+          <Route path="/medico/estudios/:id" element={<EstudioDetalle />} />
+          <Route path="/paciente/estudios" element={<MisEstudios />} />
           <Route path="/bioinformatico/estudios" element={<EstudiosAAnalizar />} />
           <Route path="/bioinformatico/analisis/:id" element={<Analisis />} />
 

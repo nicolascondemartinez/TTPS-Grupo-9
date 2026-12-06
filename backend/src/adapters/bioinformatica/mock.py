@@ -1,6 +1,6 @@
 """Datos fijos de ejemplo para desarrollo y tests: no son una referencia clínica.
 Mismo formato que Apigen: código "GEN:c.…" y nombre "c.… (p.…)"."""
-from src.adapters.bioinformatica.interfaz import Variante
+from src.adapters.bioinformatica.interfaz import LIMITE_BUSQUEDA, Variante, prefijo_valido
 from src.core.enums import ClasificacionVariante as C
 
 GENES_POR_PATOLOGIA = {
@@ -62,6 +62,15 @@ VARIANTES_POR_GEN = {
 }
 
 
+# Genes que conoce el mock para la búsqueda: los de las patologías, los de hallazgos secundarios y algunos más
+# (para probar búsquedas con varios resultados y símbolos con minúsculas, como en Apigen).
+GENES = tuple(sorted(
+    {g for genes in GENES_POR_PATOLOGIA.values() for g in genes} | set(GENES_HALLAZGOS_SECUNDARIOS)
+    | {"GAB1", "GAB2", "GALC", "GBA2", "GLB1", "F8", "F9", "IDS", "HLA-A", "C9orf72", "CFTR", "DMD", "SMN1"},
+    key=str.upper,
+))
+
+
 class BioinformaticaMock:
     def genes_por_patologia(self, patologia: str) -> list[str]:
         return list(GENES_POR_PATOLOGIA.get(patologia.strip().lower(), ()))
@@ -71,3 +80,13 @@ class BioinformaticaMock:
 
     def variantes_por_gen(self, gen: str) -> list[Variante]:
         return list(VARIANTES_POR_GEN.get(gen.strip().upper(), ()))
+
+    def buscar_genes(self, prefijo: str, limite: int = LIMITE_BUSQUEDA) -> list[str]:
+        if not prefijo_valido(prefijo):
+            return []
+        prefijo = prefijo.strip().upper()
+        return [g for g in GENES if g.upper().startswith(prefijo)][:limite]
+
+    def obtener_gen(self, simbolo: str) -> str | None:
+        buscado = simbolo.strip().upper()
+        return next((g for g in GENES if g.upper() == buscado), None)
