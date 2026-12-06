@@ -3,7 +3,7 @@
 Para agregar uno: crear src/web/controllers/<area>.py con `bp = Blueprint("<area>", __name__)`
 y sumarlo a CONTROLLERS. Todas las rutas quedan bajo /api.
 """
-from src.web.controllers import auth, avisos, health, historia_clinica, pacientes, pagos, logistica, patologias, sintomas, turnos, usuarios
+from src.web.controllers import auth, avisos, coberturas, health, historia_clinica, pacientes, pagos, logistica, patologias, sintomas, turnos, usuarios
 
 CONTROLLERS = [
     health,
@@ -14,6 +14,7 @@ CONTROLLERS = [
     historia_clinica,
     pacientes,
     pagos,
+    coberturas,
     turnos,
     logistica,
     usuarios,
