@@ -28,6 +28,7 @@ class EstadoEstudio(str, Enum):
     creado = "creado"
     esperando_autorizacion = "esperando_autorizacion"  # obra social
     rechazado = "rechazado"  # rechazo de obra social
+    demanda_en_curso = "demanda_en_curso"  # el paciente presentó la demanda y la obra social la revisa
     pagado = "pagado"
     turno_sacado = "turno_sacado"
     listo_para_retirar = "listo_para_retirar"

@@ -5,6 +5,7 @@ export const ESTADOS_ESTUDIO = {
   creado: { texto: 'Creado', tipo: 'neutro' },
   esperando_autorizacion: { texto: 'Esperando autorización', tipo: 'atencion' },
   rechazado: { texto: 'Rechazado', tipo: 'error' },
+  demanda_en_curso: { texto: 'Demanda en curso', tipo: 'atencion' },
   pagado: { texto: 'Pagado', tipo: 'curso' },
   turno_sacado: { texto: 'Turno sacado', tipo: 'curso' },
   listo_para_retirar: { texto: 'Listo para retirar', tipo: 'atencion' },
