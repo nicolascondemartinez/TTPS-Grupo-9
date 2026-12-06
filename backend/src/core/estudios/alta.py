@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.adapters.bioinformatica import Bioinformatica, get_bioinformatica
-from src.core.clinico.acceso import obtener_paciente_visible
+from src.core.clinico.acceso import obtener_paciente_a_cargo
 from src.core.clinico.edad import MESES_POMPE_URGENTE_OPCIONAL, es_menor_de_4_meses, es_menor_de_meses
 from src.core.clinico.service import obtener_patologia
 from src.core.common.errors import ApiError, validation_error
@@ -91,7 +91,7 @@ def vista_previa(session: Session, datos: dict, medico: Usuario, hoy: date | Non
     patologias = [obtener_patologia(session, i) for i in datos["patologia_ids"]]
     regla = None
     if datos["paciente_id"] is not None:
-        paciente = obtener_paciente_visible(session, datos["paciente_id"], medico)
+        paciente = obtener_paciente_a_cargo(session, datos["paciente_id"], medico)
         regla = regla_pompe_urgente(patologias, paciente, hoy or date.today())
     return armar_genes(patologias, datos["hallazgos_secundarios"], datos["genes_manuales"], bioinformatica), regla
 
@@ -151,7 +151,7 @@ def dar_de_alta(session: Session, datos: dict, medico: Usuario, hoy: date | None
     hoy = hoy or date.today()
     if session.get(Medico, medico.id) is None:
         raise ApiError(409, "SIN_PERFIL_MEDICO", "Tu usuario no tiene perfil de médico (matrícula): pedí que lo carguen")
-    paciente = obtener_paciente_visible(session, datos["paciente_id"], medico)
+    paciente = obtener_paciente_a_cargo(session, datos["paciente_id"], medico)
     if estudio_sin_finalizar(session, paciente) is not None:
         raise ApiError(409, "ESTUDIO_EN_CURSO",
                        "El paciente ya tiene un estudio sin finalizar: no se puede dar de alta otro hasta que termine")

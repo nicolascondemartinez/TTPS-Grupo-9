@@ -40,7 +40,8 @@ export default function AltaEstudio() {
 
   useEffect(() => {
     Promise.all([api.get('/pacientes'), api.get('/patologias')])
-      .then(([p, q]) => { setPacientes(p.pacientes); setPatologias(q.patologias) })
+      // solo los que dio de alta: de los pacientes que lo autorizaron ve los datos, pero no les da de alta estudios
+      .then(([p, q]) => { setPacientes(p.pacientes.filter((x) => x.a_cargo)); setPatologias(q.patologias) })
       .catch((e) => setErrorGeneral(mensajeDeError(e)))
   }, [])
 

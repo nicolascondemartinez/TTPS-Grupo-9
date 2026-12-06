@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../api/client.js'
 import Boton from '../../components/Boton.jsx'
+import Chip from '../../components/Chip.jsx'
 import EncabezadoPagina from '../../components/EncabezadoPagina.jsx'
 import Icono from '../../components/Icono.jsx'
 import { useNotificar } from '../../components/Notificaciones.jsx'
@@ -12,7 +13,8 @@ import './pacientes.css'
 const SOSPECHA = { clinica: 'Clínica', familiar: 'Familiar' }
 const fecha = (iso) => (iso ? new Date(iso).toLocaleDateString('es-AR') : '—')
 
-// Médico tratante: sus pacientes (los que dio de alta) y el acceso al alta de uno nuevo.
+// Médico tratante: sus pacientes (los que dio de alta y los que lo autorizaron a ver su historia clínica, marcados
+// "Autorizado") y el acceso al alta de uno nuevo. El nombre abre la ficha. Con los autorizados no hay acciones.
 export default function Pacientes() {
   const navigate = useNavigate()
   const notificar = useNotificar()
@@ -45,7 +47,16 @@ export default function Pacientes() {
   }
 
   const columnas = [
-    { clave: 'nombre', titulo: 'Paciente', render: (p) => <strong>{p.apellido}, {p.nombre}</strong> },
+    {
+      clave: 'nombre',
+      titulo: 'Paciente',
+      render: (p) => (
+        <div className="pacientes__nombre">
+          <Link to={`/medico/pacientes/${p.id}`} className="pacientes__enlace">{p.apellido}, {p.nombre}</Link>
+          {!p.a_cargo && <Chip tipo="curso">Autorizado</Chip>}
+        </div>
+      ),
+    },
     { clave: 'dni', titulo: 'DNI' },
     { clave: 'patologias', titulo: 'Diagnóstico presuntivo', render: (p) => p.patologias.join(', ') },
     { clave: 'tipo_sospecha', titulo: 'Sospecha', render: (p) => SOSPECHA[p.tipo_sospecha] },
@@ -53,14 +64,12 @@ export default function Pacientes() {
     {
       clave: 'acceso',
       titulo: 'Acceso',
-      render: (p) => (p.primer_ingreso_pendiente ? (
-        <div className="pacientes__acceso">
-          <span className="pacientes__suave">Pendiente de primer ingreso</span>
-          <Boton variante="ghost" onClick={() => reenviarCredenciales(p)} aria-label={`Reenviar el usuario y la contraseña a ${p.nombre} ${p.apellido}`}>
-            Reenviar credenciales
-          </Boton>
-        </div>
-      ) : <span className="pacientes__suave">Ya ingresó</span>),
+      // Si se pueden reenviar las credenciales es porque todavía no ingresó: alcanza con el botón.
+      render: (p) => (p.primer_ingreso_pendiente && p.a_cargo ? (
+        <Boton variante="ghost" onClick={() => reenviarCredenciales(p)} aria-label={`Reenviar el usuario y la contraseña a ${p.nombre} ${p.apellido} (todavía no ingresó)`}>
+          Reenviar credenciales
+        </Boton>
+      ) : <span className="pacientes__suave">{p.primer_ingreso_pendiente ? 'Pendiente de primer ingreso' : 'Ya ingresó'}</span>),
     },
     {
       clave: 'familiograma',

@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from src.adapters.cupones import Cupones, CuponInexistente, CuponNoDisponible, CuponNoHabilitado, EstadoCupon, InfoCupon
 from src.core.avisos.mail_service import MailSender
 from src.core.avisos.service import notificar
-from src.core.clinico.acceso import obtener_paciente_visible
+from src.core.clinico.acceso import obtener_paciente_a_cargo
 from src.core.common.errors import ApiError
 from src.core.cupones.validation import DatosGeneracion
 from src.core.enums import RolUsuario, TipoAviso
@@ -72,12 +72,12 @@ def asignar_a_medico(session: Session, codigo: str, medico_id: str, cupones: Cup
 def asignar_a_paciente(session: Session, codigo: str, paciente_id: str, medico: Usuario, cupones: Cupones,
                        mail: MailSender | None = None) -> Cupon:
     """El médico le asigna uno de sus cupones a uno de sus pacientes, y al paciente le llega un aviso y un mail con el
-    código. 404 si el cupón no es del médico o el paciente no es suyo; 409 CUPON_YA_ASIGNADO o PACIENTE_CON_CUPON
+    código. 404 si el cupón no es del médico o no ve al paciente; 403 si lo ve solo como médico autorizado; 409 CUPON_YA_ASIGNADO o PACIENTE_CON_CUPON
     (el módulo admite un solo cupón por paciente, aunque ya lo haya usado); 400 si el módulo dice que venció."""
     cupon = _cupon(session, codigo, bloquear=True)
     if cupon.medico_id != medico.id:
         raise CuponInexistente(codigo, "El cupón no existe o no es tuyo.")
-    paciente = obtener_paciente_visible(session, paciente_id, medico)
+    paciente = obtener_paciente_a_cargo(session, paciente_id, medico)
     if cupon.paciente_id is not None:
         raise ApiError(409, "CUPON_YA_ASIGNADO", "El cupón ya está asignado a un paciente", {"codigo": codigo})
     if session.scalar(select(Cupon.id).where(Cupon.paciente_id == paciente.usuario_id)) is not None:

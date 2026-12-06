@@ -140,8 +140,9 @@ def historial_view(paciente, estudios, con_genes: bool, puede_reanalizar: bool) 
     }
 
 
-def estudios_view(estudios) -> dict:
-    """Listado de la pantalla Estudios del médico: una fila por estudio."""
+def estudios_view(estudios, usuario_id=None) -> dict:
+    """Listado de la pantalla Estudios del médico: una fila por estudio. `a_cargo` = el paciente lo dio de alta el
+    usuario (si no, lo ve como médico autorizado)."""
     return {"estudios": [{
         "id": str(e.id),
         "paciente": _paciente_resumen(e.paciente),
@@ -150,6 +151,7 @@ def estudios_view(estudios) -> dict:
         "es_pompe_urgente": e.es_pompe_urgente,
         "cantidad_reanalisis": len(e.analisis) - 1,
         "fecha_alta": _fecha(e.created_at),
+        "a_cargo": e.paciente.medico_alta_id == usuario_id,
     } for e in estudios]}
 
 

@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 from src.core.avisos.mail_service import MailSender
 from src.core.clinico import familiares as familiares_service
 from src.core.clinico.credenciales import asignar_contrasena_temporal, enviar_credenciales
-from src.core.clinico.acceso import filtro_pacientes_visibles
+from src.core.clinico.acceso import es_medico_del_alta, filtro_pacientes_visibles, obtener_paciente_visible
 from src.core.clinico.diagnostico import validar_diagnosticos, validar_sospecha_familiar
 from src.core.clinico.service import obtener_patologia, sintoma_en_cache
 from src.core.common.errors import ApiError
@@ -111,3 +111,10 @@ def listar_pacientes(session: Session, usuario: Usuario) -> list[Paciente]:
         .order_by(Paciente.created_at.desc())
     )
     return list(session.scalars(consulta))
+
+
+def ficha_del_paciente(session: Session, paciente_id: str, medico: Usuario) -> tuple[Paciente, Medico, bool]:
+    """La ficha que ve el médico: el paciente, su médico tratante y si el que mira es ese médico (si no, lo ve como
+    médico autorizado). 404 PACIENTE_NO_ENCONTRADO si no lo puede ver."""
+    paciente = obtener_paciente_visible(session, paciente_id, medico)
+    return paciente, session.get(Medico, paciente.medico_alta_id), es_medico_del_alta(medico, paciente)

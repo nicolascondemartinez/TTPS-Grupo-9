@@ -1,9 +1,9 @@
 """Pacientes, familiares, patologías y síntomas."""
 import uuid
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import (Boolean, Column, Date, ForeignKey, Index, Integer, String, Table,
-                        Text, text)
+from sqlalchemy import (Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, String, Table,
+                        Text, func, text)
 from sqlalchemy import Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -43,8 +43,8 @@ class PatologiaSintoma(Base):
 class Paciente(Base, CreatedAt):
     """Perfil 1:1 con usuario (nombre, apellido, teléfono y mail están en `usuario`). Si es menor, el mail/teléfono
     del usuario son los del padre/madre. El diagnóstico presuntivo es una o más patologías (al menos una se valida
-    en el alta). Los datos clínicos solo los ven el médico que lo dio de alta y el propio paciente (se filtra en
-    la aplicación, como en pagos: si no es suyo, 404)."""
+    en el alta). Los datos clínicos los ven el médico que lo dio de alta, los médicos que autorizó el paciente y el
+    propio paciente (se filtra en la aplicación, en core/clinico/acceso.py: si no puede verlo, 404)."""
 
     __tablename__ = "paciente"
     usuario_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("usuario.id", ondelete="CASCADE"), primary_key=True)
@@ -59,8 +59,24 @@ class Paciente(Base, CreatedAt):
     sintomas: Mapped[list["Sintoma"]] = relationship(secondary="paciente_sintoma")
     familiares: Mapped[list["Familiar"]] = relationship(back_populates="paciente", cascade="all, delete-orphan")
     diagnostico_presuntivo: Mapped[list["Patologia"]] = relationship(secondary="paciente_patologia")
+    medicos_autorizados: Mapped[list["PacienteMedicoAutorizado"]] = relationship(
+        back_populates="paciente", cascade="all, delete-orphan")
 
     __table_args__ = (Index("ix_paciente_medico_alta_id", "medico_alta_id"),)
+
+
+class PacienteMedicoAutorizado(Base):
+    """Médicos que el paciente autorizó a ver su historia clínica (#23). Solo ven: los cambios (alta de estudio,
+    re-análisis, cupones, credenciales) los hace el médico que lo dio de alta. La autorización no se quita."""
+
+    __tablename__ = "paciente_medico_autorizado"
+    paciente_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("paciente.usuario_id", ondelete="CASCADE"), primary_key=True)
+    medico_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("medico.usuario_id", ondelete="CASCADE"), primary_key=True,
+                                                 index=True)
+    autorizado_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    paciente: Mapped["Paciente"] = relationship(back_populates="medicos_autorizados")
+    medico: Mapped["Medico"] = relationship()  # noqa: F821
 
 
 paciente_sintoma = Table(

@@ -79,7 +79,8 @@ function AsignarAPaciente({ cupon, conCupon, onCerrar, alAsignar }) {
 
   useEffect(() => {
     if (!cupon || pacientes) return
-    api.get('/pacientes').then((d) => setPacientes(d.pacientes)).catch((e) => setError(mensajeDeError(e)))
+    // solo los que dio de alta: a los que lo autorizaron no les asigna cupones
+    api.get('/pacientes').then((d) => setPacientes(d.pacientes.filter((p) => p.a_cargo))).catch((e) => setError(mensajeDeError(e)))
   }, [cupon, pacientes])
 
   useEffect(() => { setPacienteId(''); setError('') }, [cupon])

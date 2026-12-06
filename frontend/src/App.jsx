@@ -13,6 +13,8 @@ import EstudiosMedico from './pages/medico/Estudios.jsx'
 import EstudioDetalle from './pages/medico/EstudioDetalle.jsx'
 import MisEstudios from './pages/paciente/MisEstudios.jsx'
 import Consultas from './pages/paciente/Consultas.jsx'
+import MisMedicos from './pages/paciente/MisMedicos.jsx'
+import FichaPaciente from './pages/medico/FichaPaciente.jsx'
 import AltaPaciente from './pages/medico/AltaPaciente.jsx'
 import CuponesMedico from './pages/medico/Cupones.jsx'
 import PacientesMedico from './pages/medico/Pacientes.jsx'
@@ -75,12 +77,14 @@ export default function App() {
           <Route path="/gerente/patologias/:id" element={<FormularioPatologia />} />
           <Route path="/medico/pacientes" element={<PacientesMedico />} />
           <Route path="/medico/pacientes/nuevo" element={<AltaPaciente />} />
+          <Route path="/medico/pacientes/:id" element={<FichaPaciente />} />
           <Route path="/medico/estudios/nuevo" element={<AltaEstudio />} />
           <Route path="/medico/estudios/:id/reanalisis" element={<Reanalisis />} />
           <Route path="/medico/estudios" element={<EstudiosMedico />} />
           <Route path="/medico/estudios/:id" element={<EstudioDetalle />} />
           <Route path="/paciente/estudios" element={<MisEstudios />} />
           <Route path="/paciente/consultas" element={<Consultas />} />
+          <Route path="/paciente/medicos" element={<MisMedicos />} />
           <Route path="/medico/cupones" element={<CuponesMedico />} />
           <Route path="/bioinformatico/estudios" element={<EstudiosAAnalizar />} />
           <Route path="/bioinformatico/analisis/:id" element={<Analisis />} />
