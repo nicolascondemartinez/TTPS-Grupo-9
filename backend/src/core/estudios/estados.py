@@ -13,9 +13,12 @@ from src.core.enums import EstadoEstudio as E
 TRANSICIONES: dict[E, frozenset[E]] = {
     # Pago particular o pedido de autorización a la obra social.
     E.creado: frozenset({E.pagado, E.esperando_autorizacion}),
-    E.esperando_autorizacion: frozenset({E.pagado, E.rechazado}),
-    # Qué pasa después de un rechazo de la obra social todavía no está definido.
-    E.rechazado: frozenset(),
+    # La obra social cubre todo (pagado), una parte (vuelve a creado a pagar la diferencia) o rechaza.
+    E.esperando_autorizacion: frozenset({E.pagado, E.creado, E.rechazado}),
+    # Tras el rechazo: pago particular o demanda a la obra social.
+    E.rechazado: frozenset({E.pagado, E.demanda_en_curso}),
+    # La obra social revisa la demanda: mismas respuestas que la autorización.
+    E.demanda_en_curso: frozenset({E.pagado, E.creado, E.rechazado}),
     E.pagado: frozenset({E.turno_sacado}),
     # Cancelar el turno o faltar (vuelve a pagado), quinta inasistencia (pierde el pago) o extracción.
     E.turno_sacado: frozenset({E.pagado, E.creado, E.listo_para_retirar}),

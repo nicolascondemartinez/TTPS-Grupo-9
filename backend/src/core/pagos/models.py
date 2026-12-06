@@ -31,23 +31,24 @@ class Presupuesto(Base, UuidPk):
 
 class Cobertura(Base, UuidPk, CreatedAt):
     """Solo existe si el paciente eligió obra social. Los datos de la obra social son una foto
-    del módulo 6 (no hay FK: es otro schema/servicio)."""
+    del módulo 6 (no hay FK: es otro schema/servicio). El porcentaje y los montos se completan
+    cuando la obra social autoriza; mientras tanto quedan vacíos."""
 
     __tablename__ = "cobertura"
     estudio_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("estudio.id", ondelete="RESTRICT"), unique=True)
     obra_social_externa_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True))
     obra_social_nombre: Mapped[str] = mapped_column(String(200))
-    porcentaje_cobertura: Mapped[Decimal] = mapped_column(Numeric(5, 2))
-    monto_obra_social: Mapped[Decimal] = mapped_column(Numeric(12, 2))
-    monto_paciente: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    porcentaje_cobertura: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    monto_obra_social: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    monto_paciente: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    motivo_rechazo: Mapped[str | None] = mapped_column(Text)  # el que mandó la obra social, para mostrarle al paciente
     solicitud_externa_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))  # id devuelto por el módulo 6
 
     __table_args__ = (
         CheckConstraint("porcentaje_cobertura BETWEEN 0 AND 100", name="porcentaje_rango"),
         CheckConstraint("monto_obra_social >= 0 AND monto_paciente >= 0", name="montos_no_negativos"),
     )
-
-
+    
 class DocumentacionJudicial(Base, UuidPk):
     __tablename__ = "documentacion_judicial"
     estudio_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("estudio.id", ondelete="RESTRICT"), index=True)

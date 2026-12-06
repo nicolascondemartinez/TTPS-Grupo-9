@@ -8,6 +8,15 @@ from src.core.estudios.estados import TRANSICIONES, es_transicion_valida, valida
 # Las transiciones que ya usan los flujos del grupo: ninguna puede quedar afuera de la tabla.
 USADAS_POR_EL_GRUPO = [
     (E.creado, E.pagado),                                        # pago particular
+    (E.creado, E.esperando_autorizacion),                        # pedido a la obra social
+    (E.esperando_autorizacion, E.pagado),                        # cobertura total
+    (E.esperando_autorizacion, E.creado),                        # cobertura parcial: paga la diferencia
+    (E.esperando_autorizacion, E.rechazado),                     # rechazo de la obra social
+    (E.rechazado, E.pagado),                                     # pago particular tras el rechazo
+    (E.rechazado, E.demanda_en_curso),                           # presenta la demanda
+    (E.demanda_en_curso, E.pagado),                              # la demanda prospera (total)
+    (E.demanda_en_curso, E.creado),                              # la demanda prospera (parcial)
+    (E.demanda_en_curso, E.rechazado),                           # la demanda se rechaza
     (E.pagado, E.turno_sacado),                                  # sacar turno
     (E.turno_sacado, E.pagado),                                  # cancelar turno o inasistencia
     (E.turno_sacado, E.creado),                                  # quinta inasistencia: pierde el pago
@@ -56,5 +65,5 @@ def test_pasar_al_mismo_estado_no_es_valido(estado):
     assert not es_transicion_valida(estado, estado)
 
 
-def test_rechazado_todavia_no_tiene_salida():
-    assert TRANSICIONES[E.rechazado] == frozenset()
+def test_rechazado_sale_por_pago_particular_o_demanda():
+    assert TRANSICIONES[E.rechazado] == frozenset({E.pagado, E.demanda_en_curso})
