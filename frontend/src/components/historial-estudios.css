@@ -1,0 +1,9 @@
+.historial__lista { display: flex; flex-direction: column; gap: 16px; }
+.historial__texto { color: var(--texto-suave); }
+.historial__error { color: #9f1239; }
+.historial__versiones { list-style: none; margin: 0; padding: 0; }
+.historial__version {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  min-height: 48px; padding: 6px 0; border-top: 1px solid var(--linea);
+}
+.historial__version > span:first-child { flex: 1 1 220px; }
