@@ -128,6 +128,13 @@ def test_un_familiar_invalido_se_marca_en_su_campo(api, medico, alta):
     assert campos(r) == {"familiares[0].nombre": "ingresá nombre y apellido del familiar"}
 
 
+def test_un_progenitor_demasiado_joven_se_marca_en_su_edad(api, medico, alta):
+    hijo = {"parentesco": "hijo/a", "nombre": "Leo Pérez", "edad": 0, "sintomas": [], "patologia_id": None}
+    padre = {"parentesco": "progenitor", "nombre": "Juan Pérez", "edad": 3, "sintomas": [], "patologia_id": None}
+    r = post(api, medico, alta(fecha_nacimiento="1990-01-01", familiares=[hijo, padre]))
+    assert campos(r) == {"familiares[1].edad": "no concuerda con la edad del paciente"}
+
+
 # ---------- Duplicados ----------
 
 def test_dni_repetido(api, medico, alta):

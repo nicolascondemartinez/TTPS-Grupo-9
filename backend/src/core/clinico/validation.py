@@ -6,6 +6,7 @@ from datetime import date
 from src.core.common.errors import ApiError, validation_error
 from src.core.common.validation import _EMAIL_RE, validar_uuid
 from src.adapters.snomed.interfaz import normalizar
+from src.core.clinico.edad import anios_cumplidos
 from src.core.enums import Sexo, TipoSospecha
 
 NOMBRE_MAX = 100
@@ -192,6 +193,32 @@ def validar_familiares(datos) -> list[dict]:
     return familiares
 
 
+# Diferencia mínima de edad con el paciente, por parentesco, reconocido por el nombre del catálogo del módulo 1
+# ("progenitor", "abuelo/a materno/a", "hijo/a", "nieto/a"). Positiva: el familiar es mayor; negativa: menor.
+# El resto (hermanos, tíos, primos, pareja...) puede tener cualquier edad.
+DIFERENCIA_GENERACION = 13
+EDAD_NO_CONCUERDA = "no concuerda con la edad del paciente"
+_DIFERENCIA_MINIMA = [
+    (("progenitor", "padre", "madre"), DIFERENCIA_GENERACION),
+    (("abuel",), 2 * DIFERENCIA_GENERACION),
+    (("hijo", "hija"), -DIFERENCIA_GENERACION),
+    (("niet",), -2 * DIFERENCIA_GENERACION),
+]
+
+
+def problema_de_edad_del_familiar(parentesco: str, edad: int, edad_paciente: int) -> str | None:
+    """Un progenitor tiene que tener al menos 13 años más que el paciente y un abuelo 26; un hijo, al menos 13 años
+    menos, y un nieto 26 (edades en años)."""
+    parentesco = normalizar(parentesco)
+    for palabras, diferencia in _DIFERENCIA_MINIMA:
+        if not any(p in parentesco for p in palabras):
+            continue
+        if (diferencia > 0 and edad < edad_paciente + diferencia) or (diferencia < 0 and edad > edad_paciente + diferencia):
+            return EDAD_NO_CONCUERDA
+        return None
+    return None
+
+
 # ---------- Alta del paciente ----------
 
 NOMBRE_PERSONA_MAX = 100
@@ -297,6 +324,13 @@ def validar_alta_paciente(datos, hoy: date) -> dict:
     except ApiError as e:
         problemas.extend(e.detalle.get("campos", []))
         limpio["familiares"] = []
+    if fecha is not None and fecha <= hoy:
+        edad_paciente = anios_cumplidos(fecha, hoy)
+        for i, familiar in enumerate(limpio["familiares"]):
+            problema = familiar["edad"] is not None and problema_de_edad_del_familiar(
+                familiar["parentesco"], familiar["edad"], edad_paciente)
+            if problema:
+                problemas.append({"campo": f"familiares[{i}].edad", "problema": problema})
     limpio["sin_familiograma"] = datos.get("sin_familiograma") is True
 
     if problemas:
