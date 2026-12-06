@@ -73,7 +73,7 @@ function EstudioConInforme({ estudio, mostrarPaciente, descargar }) {
             <li key={v.analisis_id} className="historial__version">
               <span>
                 <strong>Versión {v.numero}</strong>
-                {v.es_reanalisis ? ' · re-análisis' : ' · original'} · {fecha(v.generado_at)}
+                {v.es_reanalisis ? ' · re-análisis' : ' · original'}{v.generado_at && ` · ${fecha(v.generado_at)}`}
               </span>
               {i === 0 && <Chip tipo="listo">Última</Chip>}
               <Boton

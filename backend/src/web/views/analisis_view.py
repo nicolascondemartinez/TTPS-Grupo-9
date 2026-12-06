@@ -107,7 +107,7 @@ def historial_view(filas) -> dict:
                         "analisis_id": str(a.id),
                         "numero": a.numero,
                         "es_reanalisis": a.numero > 1,
-                        "generado_at": a.informe_generado_at.isoformat(),
+                        "generado_at": a.informe_generado_at.isoformat() if a.informe_generado_at else None,
                     }
                     for a in informes
                 ],
