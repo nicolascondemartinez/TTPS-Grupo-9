@@ -12,6 +12,7 @@ import Reanalisis from './pages/medico/Reanalisis.jsx'
 import EstudiosMedico from './pages/medico/Estudios.jsx'
 import EstudioDetalle from './pages/medico/EstudioDetalle.jsx'
 import MisEstudios from './pages/paciente/MisEstudios.jsx'
+import Consultas from './pages/paciente/Consultas.jsx'
 import AltaPaciente from './pages/medico/AltaPaciente.jsx'
 import CuponesMedico from './pages/medico/Cupones.jsx'
 import PacientesMedico from './pages/medico/Pacientes.jsx'
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="/medico/estudios" element={<EstudiosMedico />} />
           <Route path="/medico/estudios/:id" element={<EstudioDetalle />} />
           <Route path="/paciente/estudios" element={<MisEstudios />} />
+          <Route path="/paciente/consultas" element={<Consultas />} />
           <Route path="/medico/cupones" element={<CuponesMedico />} />
           <Route path="/bioinformatico/estudios" element={<EstudiosAAnalizar />} />
           <Route path="/bioinformatico/analisis/:id" element={<Analisis />} />
