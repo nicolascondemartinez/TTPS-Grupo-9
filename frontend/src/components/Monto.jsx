@@ -9,6 +9,13 @@ export function formatearUSD(valor) {
   return `USD ${formato.format(numero)}`
 }
 
+// Pesos (lo que se cobra en Mercado Pago): $ 314.656
+const PESOS = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 })
+
+export function formatearARS(valor) {
+  return PESOS.format(Number(valor))
+}
+
 export default function Monto({ valor }) {
   return <span className="monto">{formatearUSD(valor)}</span>
 }
