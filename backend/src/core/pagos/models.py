@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (CheckConstraint, DateTime, ForeignKey, Index, Integer,
-                        Numeric, String, Text, func, text)
+                        Numeric, String, Text, UniqueConstraint, func, text)
 from sqlalchemy import Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -93,10 +93,62 @@ class MovimientoFinanciero(Base, UuidPk, CreatedAt):
     moneda: Mapped[str] = mapped_column(String(3), default="USD", server_default="USD")
     cupon_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("cupon.id", ondelete="RESTRICT"))
     registrado_por_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("usuario.id", ondelete="SET NULL"))
+    # si el pago fue una cuota de Mercado Pago, cuál (para mostrar "cuota 2 de 6")
+    cuota_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("cuota.id", ondelete="RESTRICT"), unique=True)
+
+    cuota: Mapped["Cuota | None"] = relationship()
 
     __table_args__ = (
         CheckConstraint("monto > 0", name="monto_positivo"),
         CheckConstraint("monto_descuento >= 0", name="descuento_no_negativo"),
         Index("ix_movimiento_financiero_estudio_id", "estudio_id"),
         Index("ix_movimiento_financiero_created_at", "created_at"),
+    )
+
+
+
+class PlanPago(Base, UuidPk, CreatedAt):
+    """Cómo eligió pagar el paciente lo que le toca (el total, o la diferencia si la obra social cubrió una parte):
+    en 1, 3, 6 o 12 cuotas por Mercado Pago. Los montos están en dólares (como el presupuesto); cada cuota se
+    cobra en pesos con la cotización fija que se guarda acá. Un estudio puede tener más de un plan si perdió
+    el pago (5 inasistencias) y tuvo que volver a pagar: vale el último (ver cuotas.plan_vigente)."""
+
+    __tablename__ = "plan_pago"
+    estudio_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("estudio.id", ondelete="RESTRICT"), index=True)
+    concepto: Mapped[ConceptoPago] = mapped_column(pg_enum(ConceptoPago, "concepto_pago"))
+    cantidad_cuotas: Mapped[int] = mapped_column(Integer)
+    monto_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # USD, ya con el descuento del cupón
+    monto_descuento: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0"), server_default=text("0"))
+    cupon_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("cupon.id", ondelete="RESTRICT"))
+    cotizacion: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # pesos por dólar al elegir el plan
+
+    estudio: Mapped["Estudio"] = relationship()
+    cuotas: Mapped[list["Cuota"]] = relationship(back_populates="plan", order_by="Cuota.numero",
+                                                 cascade="all, delete-orphan")
+
+    __table_args__ = (
+        CheckConstraint("cantidad_cuotas >= 1", name="cuotas_positivo"),
+        CheckConstraint("monto_total > 0", name="monto_positivo"),
+    )
+
+
+class Cuota(Base, UuidPk):
+    """Una cuota del plan. Se paga en orden: primero la 1, después la 2... Cada una es un pago aparte en
+    Mercado Pago; su id viaja como external_reference para saber qué cuota se pagó."""
+
+    __tablename__ = "cuota"
+    plan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("plan_pago.id", ondelete="CASCADE"))
+    numero: Mapped[int] = mapped_column(Integer)
+    monto: Mapped[Decimal] = mapped_column(Numeric(12, 2))  # USD
+    monto_ars: Mapped[Decimal] = mapped_column(Numeric(14, 2))  # lo que se cobra en Mercado Pago
+    pagada_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mp_preferencia_id: Mapped[str | None] = mapped_column(String(100))
+    mp_pago_id: Mapped[str | None] = mapped_column(String(100), unique=True)
+
+    plan: Mapped[PlanPago] = relationship(back_populates="cuotas")
+
+    __table_args__ = (
+        UniqueConstraint("plan_id", "numero"),
+        CheckConstraint("numero >= 1", name="numero_positivo"),
+        CheckConstraint("monto > 0 AND monto_ars > 0", name="montos_positivos"),
     )
