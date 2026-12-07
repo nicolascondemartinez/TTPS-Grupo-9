@@ -27,6 +27,7 @@ from src.core.common.validation import validar_uuid
 from src.core.enums import ConceptoPago, EstadoEstudio, OrigenPago, TipoAviso
 from src.core.estudios.service import cambiar_estado_estudio
 from src.core.models import Cobertura, DocumentacionJudicial, Estudio, MovimientoFinanciero, Usuario
+from src.core.pagos.cuotas import plan_vigente
 from src.core.pagos.cupones import CENTAVOS, calcular_descuento
 from src.core.pagos.service import _presupuesto_de, cobertura_de, obtener_estudio
 
@@ -48,6 +49,8 @@ def elegir_obra_social(session: Session, estudio_id: str, paciente: Usuario, obr
         raise ApiError(409, "ESTADO_INVALIDO", "La obra social se elige con el presupuesto emitido y antes de pagar")
     if cobertura_de(session, estudio.id) is not None:
         raise ApiError(409, "COBERTURA_YA_ELEGIDA", "Este estudio ya pasó por la obra social")
+    if plan_vigente(session, estudio) is not None:
+        raise ApiError(409, "PLAN_YA_ELEGIDO", "Ya elegiste pagar este estudio en cuotas de forma particular")
     if not isinstance(obra_social_id, str) or not validar_uuid(obra_social_id):
         raise validation_error([{"campo": "obra_social_id", "problema": "Elegí una obra social de la lista"}])
 

@@ -6,6 +6,8 @@ class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY", "cambiar-en-produccion")
     DATABASE_URL = os.environ.get("DATABASE_URL", "")
     FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+    # URL pública del back (sin /api). Si es https, Mercado Pago avisa los pagos al webhook; vacía con localhost
+    BACKEND_URL = os.environ.get("BACKEND_URL", "")
     ADAPTERS_MODE = os.environ.get("ADAPTERS_MODE", "mock")  # mock | real
     TIMEZONE = "America/Argentina/Buenos_Aires"
 

@@ -1,6 +1,7 @@
 """JSON de presupuestos y pagos que va a recibir
 el front. Los montos van como texto ("590.00") para no perder precisión."""
 from src.core.enums import EstadoEstudio
+from src.core.pagos.cuotas import CANTIDADES_DE_CUOTAS, COTIZACION_DOLAR, cuotas_pagadas, proxima_cuota, saldo
 from src.core.pagos.service import GENES_INCLUIDOS, PRECIO_BASE, PRECIO_GEN_ADICIONAL, monto_a_pagar
 
 
@@ -77,9 +78,39 @@ def cobertura_view(cobertura, estudio) -> dict | None:
     }
 
 
-def estudios_del_paciente_view(estudios) -> dict:
-    """estudios: [(estudio, presupuesto o None, cobertura o None)]."""
+def plan_view(plan) -> dict | None:
+    """El plan de cuotas con el estado de cada una. Montos en dólares y, cada cuota, también en pesos."""
+    if plan is None:
+        return None
+    proxima = proxima_cuota(plan)
     return {
+        "id": str(plan.id),
+        "cantidad_cuotas": plan.cantidad_cuotas,
+        "cuotas_pagadas": cuotas_pagadas(plan),
+        "proxima_cuota": proxima.numero if proxima else None,  # None: ya pagó todo
+        "monto_total": str(plan.monto_total),
+        "descuento": str(plan.monto_descuento),
+        "saldo": str(saldo(plan)),
+        "cotizacion": str(plan.cotizacion),
+        "cuotas": [
+            {
+                "numero": cuota.numero,
+                "monto": str(cuota.monto),
+                "monto_ars": str(cuota.monto_ars),
+                "estado": "pagada" if cuota.pagada_at else "pendiente",
+                "pagada_at": cuota.pagada_at.isoformat() if cuota.pagada_at else None,
+            }
+            for cuota in plan.cuotas
+        ],
+    }
+
+
+def estudios_del_paciente_view(estudios, planes=None) -> dict:
+    """estudios: [(estudio, presupuesto o None, cobertura o None)]. planes: {estudio_id: plan vigente o None}."""
+    planes = planes or {}
+    return {
+        "cotizacion_dolar": str(COTIZACION_DOLAR),
+        "cantidades_de_cuotas": list(CANTIDADES_DE_CUOTAS),
         "estudios": [
             {
                 "estudio_id": str(estudio.id),
@@ -89,6 +120,7 @@ def estudios_del_paciente_view(estudios) -> dict:
                 "cobertura": cobertura_view(cobertura, estudio),
                 # lo que le queda por pagar (el total o la diferencia), si tiene que pagar algo
                 "monto_a_pagar": str(monto_a_pagar(estudio, presupuesto, cobertura)[0]) if presupuesto else None,
+                "plan": plan_view(planes.get(estudio.id)),  # None: todavía no eligió las cuotas
             }
             for estudio, presupuesto, cobertura in estudios
         ]

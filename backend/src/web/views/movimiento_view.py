@@ -1,5 +1,6 @@
 """JSON del registro financiero. Los montos van como texto ("590.00"), igual que en pago_view."""
 from src.core.pagos.movimientos import CONCEPTOS
+from src.core.pagos.cuotas import cuotas_pagadas
 from src.core.turnos.calendario import ZONA_ARGENTINA
 
 
@@ -20,6 +21,9 @@ def movimientos_view(filas) -> dict:
                 "origen": movimiento.origen.value,
                 "concepto": movimiento.concepto.value,
                 "concepto_texto": CONCEPTOS[movimiento.concepto],
+                # si fue una cuota de Mercado Pago: {"numero": 2, "de": 6}
+                "cuota": ({"numero": movimiento.cuota.numero, "de": movimiento.cuota.plan.cantidad_cuotas}
+                          if movimiento.cuota else None),
                 "obra_social": obra_social,
                 "cupon": cupon,
                 "descuento": str(movimiento.monto_descuento),
@@ -44,7 +48,9 @@ def resumen_view(resumen: dict) -> dict:
         ],
         "deuda_por_paciente": [
             {"estudio_id": str(estudio.id), "paciente": _paciente(estudio), "dni": estudio.paciente.dni,
-             "monto": str(monto)}
-            for estudio, monto in resumen["deuda_por_paciente"]
+             "monto": str(monto),
+             # con plan de cuotas: cuántas pagó y de cuántas (None si todavía no eligió el plan)
+             "cuotas": {"pagadas": cuotas_pagadas(plan), "de": plan.cantidad_cuotas} if plan else None}
+            for estudio, monto, plan in resumen["deuda_por_paciente"]
         ],
     }

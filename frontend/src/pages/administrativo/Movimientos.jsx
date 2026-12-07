@@ -67,6 +67,7 @@ export default function Movimientos() {
       render: (m) => (
         <>
           {m.concepto_texto}
+          {m.cuota && <span className="admin__detalle">Cuota {m.cuota.numero} de {m.cuota.de} (Mercado Pago)</span>}
           {m.obra_social && <span className="admin__detalle">{m.obra_social}</span>}
           {m.cupon && <span className="admin__detalle">Cupón {m.cupon}: −<Monto valor={m.descuento} /></span>}
         </>
@@ -142,6 +143,11 @@ export default function Movimientos() {
                 titulo="Pendiente de pago de los pacientes" vacio="Ningún paciente tiene pagos pendientes."
                 columnas={[
                   { clave: 'paciente', titulo: 'Paciente', render: (d) => <>{d.paciente}<span className="admin__detalle">DNI {d.dni}</span></> },
+                  {
+                    clave: 'cuotas',
+                    titulo: 'Cuotas',
+                    render: (d) => (d.cuotas ? `${d.cuotas.pagadas} de ${d.cuotas.de} pagadas` : 'Sin plan'),
+                  },
                   { clave: 'monto', titulo: 'Debe', render: (d) => <Monto valor={d.monto} /> },
                 ]}
                 filas={resumen.deuda_por_paciente.map((d) => ({ ...d, id: d.estudio_id }))}

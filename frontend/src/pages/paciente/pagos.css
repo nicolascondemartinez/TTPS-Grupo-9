@@ -21,6 +21,19 @@
 .pagos__forma { display: flex; flex-wrap: wrap; gap: 8px; }
 .pagos__obra-social { display: flex; flex-direction: column; gap: 12px; }
 
+.pagos__cuotas { display: flex; flex-direction: column; gap: 12px; }
+.pagos__lista-cuotas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.pagos__lista-cuotas li {
+  display: grid; grid-template-columns: 1fr auto 150px; gap: 12px; align-items: center;
+  padding: 10px 0; border-top: 1px solid var(--linea);
+}
+.pagos__lista-cuotas li:first-child { border-top: 0; }
+.pagos__lista-cuotas li > span:last-child { text-align: right; color: var(--texto-suave); font-size: 14px; }
+.pagos__cuota--pagada > span:last-child { color: var(--violeta-600) !important; font-weight: 600; }
+.pagos__ars { color: var(--texto-suave); font-size: 14px; }
+
 @media (max-width: 820px) {
+  .pagos__lista-cuotas li { grid-template-columns: 1fr; gap: 4px; }
+  .pagos__lista-cuotas li > span:last-child { text-align: left; }
   .pagos__acciones .btn { width: 100%; min-height: 44px; }
 }

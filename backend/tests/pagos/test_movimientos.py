@@ -88,7 +88,8 @@ def test_resumen_para_el_tablero(api, db, admin, crear_estudio, pedido):
     assert r["por_obra_social"] == [{"obra_social": "IOMA", "total": "413.00", "cantidad": 1}]
     # el paciente de la cobertura parcial todavía debe la diferencia
     assert r["deuda_por_paciente"] == [
-        {"estudio_id": str(cubierto.id), "paciente": "Apellido, Nombre", "dni": "30111222", "monto": "177.00"}]
+        {"estudio_id": str(cubierto.id), "paciente": "Apellido, Nombre", "dni": "30111222", "monto": "177.00",
+         "cuotas": None}]
 
 
 def test_solo_el_administrativo_ve_los_movimientos(api, crear_estudio):

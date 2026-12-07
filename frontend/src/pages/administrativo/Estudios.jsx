@@ -7,6 +7,7 @@ import SubirArchivo from '../../components/SubirArchivo.jsx'
 import Tabla from '../../components/Tabla.jsx'
 import Tarjeta from '../../components/Tarjeta.jsx'
 import { mensajeDeError } from '../acceso/errores.js'
+import ModalConfirmacion from '../../components/ModalConfirmacion.jsx'
 import './estudios.css'
 
 // Mismas reglas que el backend (analisis/service.py): no vacío y solo letras y saltos de línea.
@@ -29,6 +30,7 @@ export default function Resultados() {
   const [archivo, setArchivo] = useState(null)
   const [errorSubida, setErrorSubida] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [confirmandoRemuestreo, setConfirmandoRemuestreo] = useState(false)
 
   const cargar = useCallback(() => {
     setEstado('cargando')
@@ -73,6 +75,25 @@ export default function Resultados() {
     }
   }
 
+  async function remuestrear() {
+    if (enviando) return
+    setConfirmandoRemuestreo(false)
+    setEnviando(true)
+    setErrorSubida('')
+    try {
+      await api.post(`/estudios/${seleccionado.id}/remuestreo`)
+      notificar('Remuestreo solicitado: el estudio volvió a Pagado y se avisó al paciente')
+      setSeleccionado(null)
+      setArchivo(null)
+      cargar()
+    } catch (e) {
+      setErrorSubida(mensajeDeError(e))
+      if (e.status === 409) cargar() // el estudio ya no estaba en viaje a Corea
+    } finally {
+      setEnviando(false)
+    }
+  }
+
   return (
     <>
       <EncabezadoPagina etiqueta="Análisis" titulo="Resultados pendientes" />
@@ -108,7 +129,22 @@ export default function Resultados() {
                   <Boton onClick={cargarResultado} disabled={!archivo || enviando}>
                     {enviando ? 'Cargando…' : 'Cargar resultado'}
                   </Boton>
+                  <Boton variante="secundario" onClick={() => setConfirmandoRemuestreo(true)} disabled={enviando}>
+                    Remuestrear
+                  </Boton>
                 </div>
+
+                <ModalConfirmacion
+                  abierto={confirmandoRemuestreo}
+                  titulo="¿Remuestrear este estudio?"
+                  textoConfirmar="Remuestrear"
+                  peligro
+                  onConfirmar={remuestrear}
+                  onCancelar={() => setConfirmandoRemuestreo(false)}
+                >
+                  Corea informó que la muestra de {seleccionado.paciente} se desnaturalizó. El estudio vuelve a
+                  Pagado y el paciente recibe un aviso para sacar un nuevo turno sin cargo.
+                </ModalConfirmacion>
               </Tarjeta>
             </div>
           )}
