@@ -89,6 +89,7 @@ class TipoAviso(str, Enum):
     reautorizacion_solicitada = "reautorizacion_solicitada"
     diferencia_a_abonar = "diferencia_a_abonar"
     puede_sacar_turno = "puede_sacar_turno"
+    cuota_pagada = "cuota_pagada"
     recordatorio_turno = "recordatorio_turno"
     remuestreo = "remuestreo"
     pago_perdido = "pago_perdido"
