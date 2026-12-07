@@ -77,6 +77,36 @@ h1, h2, h3, p { margin: 0; }
 .campo-con-icono__icono { position: absolute; left: 14px; top: 14px; color: var(--texto-suave); pointer-events: none; }
 select.campo { appearance: auto; }
 
+/* ---------- Selector de síntomas (autocompletado SNOMED) ---------- */
+.selector-sintomas__elegidos { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.selector-sintomas__elegidos .chip { height: auto; min-height: 32px; padding: 2px 4px 2px 12px; max-width: 100%; }
+.selector-sintomas__termino { overflow-wrap: anywhere; }
+.selector-sintomas__quitar {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radio-pill);
+  background: none; color: inherit; cursor: pointer;
+}
+.selector-sintomas__quitar:hover { background: rgba(109, 40, 217, 0.14); }
+.selector-sintomas__quitar:focus-visible { outline: 3px solid var(--violeta-400); outline-offset: 1px; }
+/* La lista ocupa lugar debajo del campo (no flota): así no la recorta una .tarjeta con overflow hidden. */
+.selector-sintomas__panel {
+  margin-top: 6px; max-height: 280px; overflow-y: auto; padding: 6px;
+  background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio-campo);
+  box-shadow: 0 12px 28px rgba(22, 15, 46, 0.14);
+}
+.selector-sintomas__lista { list-style: none; margin: 0; padding: 0; }
+.selector-sintomas__opcion {
+  display: flex; align-items: center; min-height: 44px; padding: 8px 12px; box-sizing: border-box;
+  border-radius: 8px; cursor: pointer; font-size: 15px;
+}
+.selector-sintomas__opcion[aria-selected="true"] { background: #f5f0ff; box-shadow: inset 3px 0 0 var(--violeta-600); }
+.selector-sintomas__mensaje { margin: 0; padding: 12px; font-size: 14px; color: var(--texto-suave); }
+@media (max-width: 820px) {
+  .selector-sintomas__quitar { width: 36px; height: 36px; }
+  .selector-sintomas__opcion { min-height: 48px; }
+  .selector-sintomas__panel { max-height: 240px; }
+}
+
 /* ---------- Tarjeta ---------- */
 .tarjeta__cuerpo { padding: 20px 22px 24px; display: flex; flex-direction: column; gap: 18px; }
 .tarjeta__titulo { font-family: var(--font-titulo); font-weight: 600; font-size: 20px; }
@@ -139,6 +169,11 @@ select.campo { appearance: auto; }
 .app__nav-item:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
 .app__nav-item.active { background: rgba(139, 92, 246, 0.28); color: #fff; box-shadow: inset 3px 0 0 var(--naranja-400); }
 .app__nav-item:focus-visible { outline: 3px solid var(--violeta-300); outline-offset: 2px; }
+.app__insignia {
+  margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: var(--radio-pill);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--naranja-400); color: var(--tinta); font-size: 12px; font-weight: 600;
+}
 .app__usuario {
   display: flex; flex-direction: column; gap: 12px; padding: 12px;
   border-radius: 14px; background: rgba(255, 255, 255, 0.06);
@@ -272,3 +307,41 @@ select.campo { appearance: auto; }
 .notificacion__cerrar:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 @keyframes notificacion-entra { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .notificacion { animation: none; } }
+
+/* ---------- Mapa ---------- */
+.mapa-contenedor {
+  position: relative; z-index: 0;
+  width: 100%; height: 380px;
+  border-radius: var(--radio-tarjeta); border: 1px solid var(--linea); overflow: hidden;
+}
+.mapa-contenedor .leaflet-container {
+  width: 100%; height: 100%; font-family: var(--font-texto);
+}
+
+/* Pines personalizados (L.divIcon) */
+.mapa-pin-wrapper { background: transparent; border: 0; }
+.mapa-pin {
+  display: flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--blanco); color: var(--violeta-600);
+  border: 3px solid var(--violeta-600);
+  box-shadow: 0 3px 10px rgba(22, 15, 46, 0.28);
+  font-size: 12px; font-weight: 600;
+  transition: transform 0.15s ease;
+}
+.mapa-pin--seleccionado {
+  background: var(--violeta-600); color: var(--blanco);
+  transform: scale(1.2); box-shadow: 0 0 0 4px rgba(109, 40, 217, 0.25);
+}
+.mapa-pin--recogido {
+  background: #ecfdf5; color: #047857; border-color: #047857;
+}
+.mapa-pin--transportista {
+  width: 34px; height: 34px;
+  background: var(--naranja-600); color: var(--blanco);
+  border: 3px solid var(--blanco);
+  box-shadow: 0 4px 14px rgba(194, 65, 12, 0.45);
+}
+
+.mapa-popup__titulo { font-family: var(--font-titulo); font-weight: 600; color: var(--tinta); margin: 0 0 4px; }
+.mapa-popup__texto { font-size: 13px; color: var(--texto-suave); margin: 0; }

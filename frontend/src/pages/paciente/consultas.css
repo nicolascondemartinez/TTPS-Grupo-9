@@ -1,0 +1,43 @@
+/* Consultas del paciente al chatbot. */
+.consultas {
+  display: flex; flex-direction: column; gap: 12px;
+  max-width: 820px;
+  background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio-tarjeta);
+  padding: 20px;
+}
+.consultas__aviso { margin: 0; font-size: 14px; color: var(--texto-suave); }
+
+.consultas__mensajes {
+  list-style: none; margin: 0; padding: 4px 2px;
+  display: flex; flex-direction: column; gap: 12px;
+  min-height: 280px; max-height: 58vh; overflow-y: auto;
+}
+.consultas__mensaje {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  max-width: 85%; padding: 10px 14px; border-radius: 16px;
+}
+.consultas__mensaje--paciente { align-self: flex-end; background: #efedff; border-bottom-right-radius: 4px; }
+.consultas__mensaje--asistente { align-self: flex-start; background: var(--niebla); border: 1px solid var(--linea); border-bottom-left-radius: 4px; }
+.consultas__mensaje--marcado { border-style: dashed; }
+.consultas__mensaje--error {
+  align-self: stretch; max-width: none; flex-direction: row; align-items: center; justify-content: space-between;
+  background: #fbebeb; color: #9f1239; font-size: 14px;
+}
+.consultas__autor { font-size: 12px; font-weight: 600; color: var(--texto-suave); }
+.consultas__texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.consultas__escribiendo { color: var(--texto-suave); font-style: italic; }
+.consultas__fin { height: 0; padding: 0; }
+
+.consultas__form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--linea); padding-top: 12px; }
+.consultas__campo { resize: vertical; min-height: 56px; height: auto; padding-top: 12px; padding-bottom: 12px; font-family: inherit; }
+.consultas__pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+@media (max-width: 820px) {
+  .consultas { padding: 14px; border-radius: 16px; }
+  .consultas__mensajes { max-height: 52dvh; min-height: 200px; }
+  .consultas__mensaje { max-width: 92%; }
+  .consultas__pie { flex-direction: column; align-items: stretch; }
+  .consultas__pie .btn { min-height: 44px; }
+  .consultas__mensaje--error { flex-direction: column; align-items: stretch; }
+  .consultas__mensaje--error .btn { min-height: 44px; }
+}

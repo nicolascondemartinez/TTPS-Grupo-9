@@ -1,5 +1,6 @@
 // Historial de cambios (auditoría). items: [{ id, titulo, fecha, usuario }], del más reciente al más viejo.
-export default function LineaDeTiempo({ items }) {
+// Con conUsuario={false} muestra solo la fecha (cuando no se informa quién hizo el cambio).
+export default function LineaDeTiempo({ items, conUsuario = true }) {
   return (
     <ol className="linea-tiempo">
       {items.map((item) => (
@@ -10,7 +11,7 @@ export default function LineaDeTiempo({ items }) {
           </span>
           <span className="linea-tiempo__texto">
             <span className="linea-tiempo__titulo">{item.titulo}</span>
-            <span className="linea-tiempo__detalle">{item.fecha} · {item.usuario ?? 'Sistema'}</span>
+            <span className="linea-tiempo__detalle">{conUsuario ? `${item.fecha} · ${item.usuario ?? 'Sistema'}` : item.fecha}</span>
           </span>
         </li>
       ))}

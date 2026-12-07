@@ -16,10 +16,19 @@ class TipoSospecha(str, Enum):
     familiar = "familiar"
 
 
+class Sexo(str, Enum):
+    """Mismos valores que la API de familiograma (módulo 1): con él deduce el lado materno o paterno."""
+
+    hombre = "hombre"
+    mujer = "mujer"
+    no_identificado = "no_identificado"
+
+
 class EstadoEstudio(str, Enum):
     creado = "creado"
     esperando_autorizacion = "esperando_autorizacion"  # obra social
     rechazado = "rechazado"  # rechazo de obra social
+    demanda_en_curso = "demanda_en_curso"  # el paciente presentó la demanda y la obra social la revisa
     pagado = "pagado"
     turno_sacado = "turno_sacado"
     listo_para_retirar = "listo_para_retirar"
@@ -85,6 +94,8 @@ class TipoAviso(str, Enum):
     pago_perdido = "pago_perdido"
     resultado_para_analizar = "resultado_para_analizar"
     resultado_disponible = "resultado_disponible"
+    cupon_asignado = "cupon_asignado"  # el médico le asignó un cupón de descuento al paciente
+    medico_autorizado = "medico_autorizado"  # un paciente autorizó al médico a ver su historia clínica
 
 
 class AlcanceSesion(str, Enum):
@@ -107,6 +118,7 @@ class EstrategiaCdss(str, Enum):
 PG_ENUMS: list[tuple[str, type[Enum]]] = [
     ("rol_usuario", RolUsuario),
     ("tipo_sospecha", TipoSospecha),
+    ("sexo", Sexo),
     ("estado_estudio", EstadoEstudio),
     ("estado_lote", EstadoLote),
     ("resultado_analisis", ResultadoAnalisis),

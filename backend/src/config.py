@@ -23,6 +23,7 @@ class Config:
     SMTP_USER = os.environ.get("SMTP_USER", "")
     SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
     SMTP_USE_TLS = os.environ.get("SMTP_USE_TLS", "true").lower() == "true"
+    BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
 
 
 class DevelopmentConfig(Config):

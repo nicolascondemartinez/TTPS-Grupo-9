@@ -1,0 +1,29 @@
+.bio__seccion { margin-bottom: 32px; }
+.bio__subtitulo { margin: 0 0 12px; font-size: 20px; }
+.bio__etiquetas, .bio__acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.bio__error { color: #9f1239; }
+
+.analisis__cuerpo { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.analisis__genes { flex: 1 1 260px; min-width: 0; }
+.analisis__variantes { flex: 2 1 420px; min-width: 0; }
+
+.gen-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gen-item {
+  width: 100%; min-height: 48px; padding: 6px 14px; text-align: left; font: inherit; color: inherit;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px;
+  background: var(--blanco); border: 1px solid var(--linea); border-radius: 12px; cursor: pointer;
+}
+.gen-item:hover { background: #faf8fe; }
+.gen-item[aria-current="true"] { background: #f5f0ff; box-shadow: inset 4px 0 0 var(--violeta-600); }
+.gen-item:focus-visible { outline: 3px solid var(--violeta-400); outline-offset: 2px; }
+.gen-item__detalle { font-size: 13px; color: var(--texto-suave); }
+
+.variantes__lista { border: 0; margin: 0; padding: 0; min-width: 0; max-height: 480px; overflow-y: auto; }
+.variantes__fila {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  min-height: 48px; padding: 8px 4px; border-top: 1px solid var(--linea); cursor: pointer;
+}
+.variantes__fila input { width: 20px; height: 20px; flex: none; accent-color: var(--violeta-600); }
+.variantes__codigo { font-weight: 600; }
+.variantes__nombre { flex: 1 1 180px; min-width: 0; color: var(--texto-suave); overflow-wrap: anywhere; }
+.variantes__pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
