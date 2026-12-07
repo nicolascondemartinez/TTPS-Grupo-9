@@ -10,8 +10,8 @@ from src.core.estudios.models import (Analisis, AnalisisGen, AnalisisPatologia,
                                     EstudioHistorialEstado, Gen)
 from src.core.logistica.models import (Lote, OrdenDelDia, OrdenParada,
                                      ParadaEstudio)
-from src.core.pagos.models import (Cobertura, Cupon, DocumentacionJudicial,
-                                 MovimientoFinanciero, Presupuesto)
+from src.core.pagos.models import (Cobertura, Cuota, Cupon, DocumentacionJudicial,
+                                 MovimientoFinanciero, PlanPago, Presupuesto)
 from src.core.turnos.models import CentroExtraccion, ConsentimientoFirmado, Feriado, Turno
 from src.core.usuarios.models import (CodigoVerificacion, Dispositivo,
                                     Especialidad, GerenteMedico, Medico,
