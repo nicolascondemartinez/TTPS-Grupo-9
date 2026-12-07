@@ -10,6 +10,8 @@ class Config:
     BACKEND_URL = os.environ.get("BACKEND_URL", "")
     ADAPTERS_MODE = os.environ.get("ADAPTERS_MODE", "mock")  # mock | real
     TIMEZONE = "America/Argentina/Buenos_Aires"
+    # Tareas programadas dentro del back (recordatorios, inasistencias, orden del día, obras sociales)
+    SCHEDULER_ENABLED = os.environ.get("SCHEDULER_ENABLED", "false").lower() == "true"
 
     # --- Autenticación ---
     SESSION_TTL_HOURS = int(os.environ.get("SESSION_TTL_HOURS", "8"))
@@ -34,7 +36,7 @@ class DevelopmentConfig(Config):
 
 class TestingConfig(Config):
     TESTING = True
-
+    SCHEDULER_ENABLED = False
 
 class ProductionConfig(Config):
     pass
