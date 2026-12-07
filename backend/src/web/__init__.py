@@ -3,6 +3,7 @@ def create_app(config_name: str | None = None):
     load_dotenv()
 
     from flask import Flask
+    import click
     from flask_cors import CORS
 
     from src.config import get_config
@@ -19,6 +20,8 @@ def create_app(config_name: str | None = None):
     init_mail(app)
     register_error_handlers(app)
     register_controllers(app)
+    from src.core.jobs.scheduler import iniciar_scheduler
+    iniciar_scheduler(app)
 
     @app.cli.command("reset-db")
     def _reset_db():
@@ -43,4 +46,18 @@ def create_app(config_name: str | None = None):
                 f"{resumen['procesados']} turnos y {resumen['pagos_perdidos']} pagos perdidos"
             )
     
+    @app.cli.command("ejecutar-tarea")
+    @click.argument("nombre")
+    @click.option("--fecha", default=None, help="Simular el día de hoy (AAAA-MM-DD)")
+    def _ejecutar_tarea(nombre, fecha):
+        """Corre una tarea programada ahora: flask ejecutar-tarea recordatorios_turno [--fecha 2026-12-10]"""
+        from datetime import date
+
+        from src.core.avisos.mail_service import get_mail_sender
+        from src.core.jobs.registro import ejecutar
+
+        corrida = ejecutar(nombre, disparado_por="consola", mail=get_mail_sender(),
+                           hoy=date.fromisoformat(fecha) if fecha else None)
+        print(f"{nombre}: {'OK' if corrida.ok else 'ERROR'} {corrida.resumen or corrida.error}")
+        
     return app
