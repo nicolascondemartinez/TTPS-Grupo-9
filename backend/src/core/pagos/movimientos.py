@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 
 from src.core.common.errors import validation_error
 from src.core.enums import ConceptoPago, EstadoEstudio, OrigenPago
-from src.core.models import Cobertura, Cupon, Estudio, MovimientoFinanciero, Presupuesto
+from src.core.models import Cobertura, Cuota, Cupon, Estudio, MovimientoFinanciero, PlanPago, Presupuesto
+from src.core.pagos.cuotas import plan_vigente, saldo
 from src.core.pagos.service import monto_a_pagar
 from src.core.turnos.calendario import ZONA_ARGENTINA
 
@@ -98,7 +99,7 @@ def a_csv(filas) -> str:
     """Separado por punto y coma, para que Excel en español lo abra en columnas."""
     salida = io.StringIO()
     escritor = csv.writer(salida, delimiter=";")
-    escritor.writerow(["Fecha", "Paciente", "DNI", "Estudio", "Origen", "Concepto", "Obra social",
+    escritor.writerow(["Fecha", "Paciente", "DNI", "Estudio", "Origen", "Concepto", "Cuota", "Obra social",
                        "Cupón", "Descuento", "Monto", "Moneda"])
     for movimiento, estudio, obra_social, cupon in filas:
         usuario = estudio.paciente.usuario
@@ -109,6 +110,7 @@ def a_csv(filas) -> str:
             str(estudio.id),
             "Obra social" if movimiento.origen == OrigenPago.obra_social else "Paciente",
             CONCEPTOS[movimiento.concepto],
+            texto_cuota(movimiento),
             obra_social or "",
             cupon or "",
             movimiento.monto_descuento,
@@ -117,6 +119,10 @@ def a_csv(filas) -> str:
         ])
     return salida.getvalue()
 
+def texto_cuota(movimiento: MovimientoFinanciero) -> str:
+    """ "2 de 6" si el movimiento es una cuota de Mercado Pago; vacío si no."""
+    cuota = movimiento.cuota
+    return f"{cuota.numero} de {cuota.plan.cantidad_cuotas}" if cuota else ""
 
 # --- Totales para el tablero ---
 
@@ -148,9 +154,11 @@ def resumen(session: Session, filtros: Filtros) -> dict:
     }
 
 
-def deuda_por_paciente(session: Session) -> list[tuple[Estudio, Decimal]]:
-    """Estudios con el presupuesto emitido que esperan el pago del paciente (el total, o la diferencia si la
-    obra social cubrió una parte), del más viejo al más nuevo."""
+def deuda_por_paciente(session: Session) -> list[tuple[Estudio, Decimal, PlanPago | None]]:
+    """Lo que deben los pacientes, con su plan de cuotas si eligieron uno:
+    - estudios con el presupuesto emitido que esperan el pago (el total, o la diferencia si la obra social
+      cubrió una parte), del más viejo al más nuevo;
+    - después, estudios ya pagados en parte que tienen cuotas pendientes."""
     consulta = (
         select(Estudio, Presupuesto, Cobertura)
         .join(Presupuesto, Presupuesto.estudio_id == Estudio.id)
@@ -158,5 +166,20 @@ def deuda_por_paciente(session: Session) -> list[tuple[Estudio, Decimal]]:
         .where(Estudio.estado == EstadoEstudio.creado)
         .order_by(Presupuesto.emitido_at)
     )
-    return [(estudio, monto_a_pagar(estudio, presupuesto, cobertura)[0])
-            for estudio, presupuesto, cobertura in session.execute(consulta)]
+    deudas = []
+    for estudio, presupuesto, cobertura in session.execute(consulta):
+        plan = plan_vigente(session, estudio)
+        monto = saldo(plan) if plan else monto_a_pagar(estudio, presupuesto, cobertura)[0]
+        deudas.append((estudio, monto, plan))
+
+    con_cuotas = (
+        select(PlanPago)
+        .join(Estudio, Estudio.id == PlanPago.estudio_id)
+        .where(Estudio.estado != EstadoEstudio.creado,
+               PlanPago.id.in_(select(Cuota.plan_id).where(Cuota.pagada_at.is_(None))))
+        .order_by(PlanPago.created_at)
+    )
+    for plan in session.scalars(con_cuotas):
+        if plan_vigente(session, plan.estudio) is plan:  # los planes perdidos no se cobran
+            deudas.append((plan.estudio, saldo(plan), plan))
+    return deudas
