@@ -15,6 +15,7 @@ import logging
 import uuid
 from datetime import date
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.adapters.obras_sociales import EstadoSolicitud, ObraSocial, ObrasSociales, Solicitud
@@ -141,3 +142,51 @@ def _mostrar_links(solicitud: Solicitud, paciente: str) -> None:
     logger.warning("[OBRA SOCIAL] Solicitud de %s a %s. Para responder como la obra social (POST):\n"
                    "  autorizar: %s\n  rechazar:  %s", paciente, solicitud.obra_social_nombre,
                    solicitud.url_autorizar, solicitud.url_rechazar)
+
+
+
+
+# --- Administrativo: seguimiento de las obras sociales ---
+
+def listar_coberturas(session: Session) -> list[tuple[Estudio, Cobertura, bool]]:
+    """Todos los estudios que pasaron por una obra social (el más reciente primero), cada uno con su cobertura
+    y si tiene una demanda judicial cargada. El filtro por estado lo hace la pantalla."""
+    consulta = (
+        select(Estudio, Cobertura)
+        .join(Cobertura, Cobertura.estudio_id == Estudio.id)
+        .order_by(Cobertura.created_at.desc())
+    )
+    filas = [tuple(fila) for fila in session.execute(consulta)]
+    con_demanda = set(session.scalars(select(DocumentacionJudicial.estudio_id).distinct()))
+    return [(estudio, cobertura, estudio.id in con_demanda) for estudio, cobertura in filas]
+
+
+def sincronizar_pendientes(session: Session, usuario: Usuario, obras: ObrasSociales, mail: MailSender) -> dict:
+    """Consulta al módulo 6 todas las solicitudes que esperan respuesta. Si el módulo falla con una,
+    sigue con las demás y la cuenta como error. Más adelante lo puede correr el scheduler."""
+    ids = list(session.scalars(select(Estudio.id).where(Estudio.estado.in_(ESPERANDO_RESPUESTA))))
+    resumen = {"consultadas": 0, "respondidas": 0, "errores": 0}
+    for estudio_id in ids:
+        try:
+            estudio = consultar_respuesta(session, str(estudio_id), usuario, obras, mail)
+        except ApiError:  # el módulo 6 no responde o no encuentra la solicitud
+            session.rollback()
+            resumen["errores"] += 1
+            continue
+        resumen["consultadas"] += 1
+        if estudio.estado not in ESPERANDO_RESPUESTA:
+            resumen["respondidas"] += 1
+    return resumen
+
+
+def leer_demanda(session: Session, estudio_id: str, usuario: Usuario) -> almacenamiento.ArchivoLeido:
+    """La última demanda judicial que subió el paciente, para que la revise el administrativo."""
+    estudio = obtener_estudio(session, estudio_id, usuario)
+    demanda = session.scalars(
+        select(DocumentacionJudicial)
+        .where(DocumentacionJudicial.estudio_id == estudio.id)
+        .order_by(DocumentacionJudicial.subido_at.desc())
+    ).first()
+    if demanda is None:
+        raise ApiError(404, "DEMANDA_NO_CARGADA", "El paciente no presentó una demanda para este estudio")
+    return almacenamiento.leer(session, demanda.archivo_url)
