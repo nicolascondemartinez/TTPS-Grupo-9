@@ -14,7 +14,8 @@ RUTA = "/api/patologias/validar-diagnostico"
 
 
 @pytest.fixture(autouse=True)
-def las_5_patologias(app, db):
+def las_5_patologias(app, db, monkeypatch):
+    monkeypatch.setenv("CDSS_MODE", "mock")
     db.execute(text("TRUNCATE patologia, sintoma CASCADE"))
     db.add_all(Patologia(nombre=n) for n in PATOLOGIAS)
     db.commit()
