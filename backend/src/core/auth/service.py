@@ -36,6 +36,7 @@ class AuthSettings:
     code_ttl_minutes: int
     code_max_attempts: int
     secret_key: str
+    device_verification_enabled: bool = True
 
     @classmethod
     def from_config(cls, config) -> "AuthSettings":
@@ -45,6 +46,7 @@ class AuthSettings:
             code_ttl_minutes=config["VERIFICATION_CODE_TTL_MINUTES"],
             code_max_attempts=config["VERIFICATION_CODE_MAX_ATTEMPTS"],
             secret_key=config["SECRET_KEY"],
+            device_verification_enabled=config.get("DEVICE_VERIFICATION_ENABLED", "true")
         )
 
 
@@ -146,8 +148,9 @@ def iniciar_sesion(
 
     huella = huella_dispositivo(device_id)
     conocido = db.scalar(select(Dispositivo).where(Dispositivo.usuario_id == usuario.id, Dispositivo.huella == huella))
-    if conocido is not None:
-        conocido.ultimo_acceso = _ahora()
+    if conocido is not None or not settings.device_verification_enabled:
+        # Con la verificación suspendida el dispositivo igual queda registrado como conocido
+        _registrar_dispositivo(db, usuario, huella)
         token, sesion = _crear_sesion(db, usuario, AlcanceSesion.completo, settings.session_ttl)
         db.commit()
         return Autenticacion("autenticado", usuario, token, sesion.expira_at)

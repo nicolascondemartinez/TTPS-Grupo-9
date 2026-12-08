@@ -16,6 +16,8 @@ class Config:
     LIMITED_SESSION_TTL_MINUTES = int(os.environ.get("LIMITED_SESSION_TTL_MINUTES", "30"))
     VERIFICATION_CODE_TTL_MINUTES = int(os.environ.get("VERIFICATION_CODE_TTL_MINUTES", "10"))
     VERIFICATION_CODE_MAX_ATTEMPTS = int(os.environ.get("VERIFICATION_CODE_MAX_ATTEMPTS", "5"))
+    # Si es "false", el login no pide código por mail en dispositivos nuevos (el dispositivo queda registrado igual)
+    DEVICE_VERIFICATION_ENABLED = os.environ.get("DEVICE_VERIFICATION_ENABLED", "true").lower() == "true"
 
     # --- Mails: "console" (simulado: escribe en el log) | "smtp" ---
     MAIL_MODE = os.environ.get("MAIL_MODE", "console")
@@ -34,6 +36,7 @@ class DevelopmentConfig(Config):
 
 class TestingConfig(Config):
     TESTING = True
+    DEVICE_VERIFICATION_ENABLED = True
 
 
 class ProductionConfig(Config):
