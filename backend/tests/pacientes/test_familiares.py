@@ -8,7 +8,7 @@ from src.adapters import AdaptadorNoDisponible
 from src.adapters.familiograma.mock import FamiliogramaMock
 from src.core.clinico import familiares as familiares_service
 from src.core.clinico.familiares import FamiliarNuevo
-from src.core.clinico.validation import validar_familiares
+from src.core.clinico.validation import problema_de_edad_del_familiar, validar_familiares
 from src.core.common.errors import ApiError
 from src.core.enums import RolUsuario, Sexo, TipoSospecha
 from src.core.models import Medico, Paciente, Patologia
@@ -127,6 +127,22 @@ def test_edad_del_familiar_invalida(edad):
 def test_edad_y_fallecido_del_familiar():
     [f] = validar_familiares([familiar(edad=43, fallecido=True)])
     assert (f["edad"], f["fallecido"]) == (43, True)
+
+
+@pytest.mark.parametrize("parentesco, edad", [
+    ("progenitor", 42), ("progenitor", 25), ("abuelo/a materno/a", 55),
+    ("hijo/a", 18), ("hijo/a", 31), ("nieto/a", 5),
+])
+def test_progenitores_y_abuelos_mayores_hijos_y_nietos_menores(parentesco, edad):
+    assert problema_de_edad_del_familiar(parentesco, edad, 30) == "no concuerda con la edad del paciente"
+
+
+@pytest.mark.parametrize("parentesco, edad", [
+    ("progenitor", 43), ("Abuelo/a paterno/a", 56), ("hijo/a", 17), ("nieto/a", 4),
+    ("hermano/a", 40), ("tío/a materno/a", 25), ("primo/a paterno/a", 31), ("pareja del paciente", 45),
+])
+def test_edades_posibles_o_parentescos_sin_orden(parentesco, edad):
+    assert problema_de_edad_del_familiar(parentesco, edad, 30) is None
 
 
 # ---------- Con base: guardar, asociar y descargar ----------

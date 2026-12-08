@@ -1,6 +1,7 @@
 """Pago con obra social: el paciente la elige, consulta si ya respondió y, si la rechazan, presenta la demanda.
+El administrativo sigue todas las solicitudes y le pregunta al módulo 6 si ya respondieron.
 La respuesta de la obra social no pasa por acá: se hace a mano con los links del módulo 6."""
-from flask import Blueprint, g, request
+from flask import Blueprint, Response, g, request
 
 from src.adapters.obras_sociales import get_obras_sociales
 from src.core.avisos.mail_service import get_mail_sender
@@ -8,7 +9,7 @@ from src.core.common.errors import ApiError
 from src.core.database import get_db
 from src.core.pagos import cobertura as cobertura_service
 from src.web.security import require_permission
-from src.web.views.cobertura_view import estado_view, obras_sociales_view
+from src.web.views.cobertura_view import coberturas_view, estado_view, obras_sociales_view
 
 bp = Blueprint("coberturas", __name__)
 
@@ -52,3 +53,37 @@ def demanda(estudio_id):
     contenido = archivo.read() if archivo else None
     cobertura_service.presentar_demanda(get_db(), estudio_id, g.usuario, contenido, get_obras_sociales())
     return estado_view(estudio_id, "demanda_en_curso"), 201
+
+
+# --- Administrativo ---
+
+@bp.get("/coberturas")
+@require_permission("obra_social_listar")
+def listar():
+    """Todos los estudios que pasaron por una obra social, con el estado de su solicitud."""
+    return coberturas_view(cobertura_service.listar_coberturas(get_db()))
+
+
+@bp.post("/coberturas/consultar")
+@require_permission("cobertura_autorizar")
+def consultar_todas():
+    """Le pregunta al módulo 6 por todas las solicitudes que esperan respuesta."""
+    resumen = cobertura_service.sincronizar_pendientes(get_db(), g.usuario, get_obras_sociales(), get_mail_sender())
+    return resumen  # {"consultadas", "respondidas", "errores"}
+
+
+@bp.post("/coberturas/<estudio_id>/consultar")
+@require_permission("cobertura_autorizar")
+def consultar_una(estudio_id):
+    """Lo mismo que hace el paciente, pero desde la pantalla del administrativo."""
+    estudio = cobertura_service.consultar_respuesta(get_db(), estudio_id, g.usuario, get_obras_sociales(),
+                                                    get_mail_sender())
+    return estado_view(estudio_id, estudio.estado.value)
+
+
+@bp.get("/coberturas/<estudio_id>/demanda.pdf")
+@require_permission("obra_social_listar")
+def descargar_demanda(estudio_id):
+    archivo = cobertura_service.leer_demanda(get_db(), estudio_id, g.usuario)
+    return Response(archivo.contenido, mimetype="application/pdf",
+                    headers={"Content-Disposition": 'attachment; filename="demanda.pdf"'})

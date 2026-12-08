@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from src.core.auth.password import hash_contrasena
 from src.core.avisos.mail_service import MailSender
-from src.core.clinico.acceso import obtener_paciente_visible
+from src.core.clinico.acceso import obtener_paciente_a_cargo
 from src.core.clinico.edad import es_menor_de_edad
 from src.core.common.errors import ApiError
 from src.core.models import Paciente, Usuario
@@ -77,7 +77,7 @@ def enviar_credenciales(paciente: Paciente, contrasena: str, mail: MailSender, u
 def reenviar_credenciales(session: Session, paciente_id: str, medico: Usuario, mail: MailSender,
                           url_ingreso: str) -> bool:
     """Contraseña temporal nueva y mail de nuevo. Solo el médico del paciente y solo si todavía no ingresó."""
-    paciente = obtener_paciente_visible(session, paciente_id, medico)
+    paciente = obtener_paciente_a_cargo(session, paciente_id, medico)
     if not paciente.usuario.debe_cambiar_password:
         raise ApiError(409, "PACIENTE_YA_INGRESO",
                        "El paciente ya ingresó al sistema: si olvidó su contraseña, la recupera desde el ingreso.")

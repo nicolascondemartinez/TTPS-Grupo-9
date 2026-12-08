@@ -9,7 +9,7 @@ from src.core.turnos.validation import validar_fecha_opcional, validar_reserva
 from src.web.security import require_permission
 from src.core.turnos import consentimiento as consentimiento_service
 from src.web.views.turno_view import (centros_view, consentimiento_view, inasistencias_procesadas_view, turno_view,
-                                     turnos_libres_view)
+                                     turnos_del_dia_view, turnos_libres_view)
 from src.core.avisos.mail_service import get_mail_sender
 from src.core.common.errors import ApiError
 
@@ -70,6 +70,22 @@ def _pdf(contenido: bytes, nombre: str) -> Response:
 @require_permission("extraccion_registrar")
 def registrar_extraccion(turno_id):
     return turno_view(*turnos_service.registrar_extraccion(get_db(), turno_id, g.usuario))
+
+
+# --- Administrativo: turnos del día ---
+
+@bp.get("/turnos")
+@require_permission("turno_listar")
+def del_dia():
+    """?fecha=AAAA-MM-DD (por defecto, hoy): los turnos de ese día en todos los centros."""
+    dia = validar_fecha_opcional(request.args.get("fecha"), "fecha") or turnos_service.hoy()
+    return turnos_del_dia_view(dia, turnos_service.listar_turnos_del_dia(get_db(), dia))
+
+
+@bp.post("/turnos/<turno_id>/inasistencia")
+@require_permission("inasistencia_registrar")
+def registrar_inasistencia(turno_id):
+    return turno_view(*turnos_service.registrar_inasistencia(get_db(), turno_id, g.usuario, get_mail_sender()))
 
 def _autorizar_job_interno() -> None:
     """Exige cabecera X-Internal-Token igual a INTERNAL_JOBS_TOKEN."""

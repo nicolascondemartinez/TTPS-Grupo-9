@@ -16,7 +16,7 @@ from src.core.common.errors import ApiError
 from src.core.common.validation import validar_uuid
 from src.core.enums import EstadoEstudio, EstadoTurno, TipoAviso
 from src.core.estudios.service import cambiar_estado_estudio
-from src.core.models import CentroExtraccion, Estudio, Provincia, Turno, Usuario, Paciente
+from src.core.models import CentroExtraccion, ConsentimientoFirmado, Estudio, Provincia, Turno, Usuario, Paciente
 from src.core.pagos.service import obtener_estudio
 from src.core.turnos.consentimiento import consentimiento_de
 from src.core.turnos.calendario import ZONA_ARGENTINA, es_franja_valida, feriados_entre, franjas_del_dia
@@ -35,6 +35,9 @@ def _ahora(ahora: datetime | None) -> datetime:
 def _hoy(ahora: datetime) -> date:
     return ahora.astimezone(ZONA_ARGENTINA).date()
 
+def hoy() -> date:
+    """El día de hoy en Argentina."""
+    return _hoy(_ahora(None))
 
 # --- Centros ---
 
@@ -238,46 +241,8 @@ def procesar_inasistencias(session: Session, fecha_corte: date | None = None, ma
         if estudio is None or estudio.estado != EstadoEstudio.turno_sacado:
             continue
 
-        turno.estado = EstadoTurno.ausente
-        usuario_paciente = session.get(Usuario, estudio.paciente_id)
-        nuevas_inasistencias = estudio.inasistencias + 1
-
-        if nuevas_inasistencias >= MAXIMO_INASISTENCIAS:
-            estudio.inasistencias = 0
-            cambiar_estado_estudio(session, estudio, EstadoEstudio.creado, usuario_id=None)
+        if _marcar_inasistencia(session, turno, estudio, usuario_id=None, mail=mail):
             pagos_perdidos += 1
-            if usuario_paciente is not None:
-                avisos_service.notificar(
-                    session,
-                    usuario_paciente,
-                    TipoAviso.pago_perdido,
-                    "Perdiste el pago por alcanzar 5 inasistencias",
-                    (
-                        "Registraste tu quinta inasistencia a un turno de extracción. "
-                        "El estudio volvió a estado Creado y vas a tener que volver a abonarlo para sacar un nuevo turno."
-                    ),
-                    estudio_id=estudio.id,
-                    turno_id=turno.id,
-                    mail=mail,
-                )
-        else:
-            estudio.inasistencias = nuevas_inasistencias
-            cambiar_estado_estudio(session, estudio, EstadoEstudio.pagado, usuario_id=None)
-            if usuario_paciente is not None:
-                avisos_service.notificar(
-                    session,
-                    usuario_paciente,
-                    TipoAviso.puede_sacar_turno,
-                    "Inasistencia registrada — podés sacar un nuevo turno",
-                    (
-                        f"No se registró tu asistencia al turno de extracción "
-                        f"(acumulás {nuevas_inasistencias} de {MAXIMO_INASISTENCIAS} inasistencias permitidas). "
-                        "Ya podés reservar un nuevo turno desde la plataforma."
-                    ),
-                    estudio_id=estudio.id,
-                    turno_id=turno.id,
-                    mail=mail,
-                )
         procesados += 1
 
     session.commit()
@@ -286,3 +251,91 @@ def procesar_inasistencias(session: Session, fecha_corte: date | None = None, ma
         "procesados": procesados,
         "pagos_perdidos": pagos_perdidos,
     }
+
+
+def _marcar_inasistencia(session: Session, turno: Turno, estudio: Estudio, usuario_id,
+                         mail: MailSender | None) -> bool:
+    """Marca el turno como ausente y aplica la regla de las 5 inasistencias. No hace commit.
+    Devuelve True si fue la quinta (se perdió el pago). usuario_id None = lo hizo el sistema."""
+    turno.estado = EstadoTurno.ausente
+    usuario_paciente = session.get(Usuario, estudio.paciente_id)
+    nuevas_inasistencias = estudio.inasistencias + 1
+
+    if nuevas_inasistencias >= MAXIMO_INASISTENCIAS:
+        estudio.inasistencias = 0
+        cambiar_estado_estudio(session, estudio, EstadoEstudio.creado, usuario_id=usuario_id)
+        if usuario_paciente is not None:
+            avisos_service.notificar(
+                session,
+                usuario_paciente,
+                TipoAviso.pago_perdido,
+                "Perdiste el pago por alcanzar 5 inasistencias",
+                (
+                    "Registraste tu quinta inasistencia a un turno de extracción. "
+                    "El estudio volvió a estado Creado y vas a tener que volver a abonarlo para sacar un nuevo turno."
+                ),
+                estudio_id=estudio.id,
+                turno_id=turno.id,
+                mail=mail,
+            )
+        return True
+
+    estudio.inasistencias = nuevas_inasistencias
+    cambiar_estado_estudio(session, estudio, EstadoEstudio.pagado, usuario_id=usuario_id)
+    if usuario_paciente is not None:
+        avisos_service.notificar(
+            session,
+            usuario_paciente,
+            TipoAviso.puede_sacar_turno,
+            "Inasistencia registrada — podés sacar un nuevo turno",
+            (
+                f"No se registró tu asistencia al turno de extracción "
+                f"(acumulás {nuevas_inasistencias} de {MAXIMO_INASISTENCIAS} inasistencias permitidas). "
+                "Ya podés reservar un nuevo turno desde la plataforma."
+            ),
+            estudio_id=estudio.id,
+            turno_id=turno.id,
+            mail=mail,
+        )
+    return False
+
+
+# --- Administrativo: turnos del día e inasistencia manual ---
+
+def listar_turnos_del_dia(session: Session, dia: date | None = None) -> list[tuple[Turno, CentroExtraccion, str, Estudio, bool]]:
+    """Turnos de un día (hora argentina; por defecto hoy), de todos los centros y en cualquier estado,
+    ordenados por horario y centro. Cada uno con su centro, la provincia, el estudio y si el paciente
+    ya cargó el consentimiento firmado."""
+    dia = dia or hoy()
+    desde = datetime.combine(dia, datetime.min.time(), tzinfo=ZONA_ARGENTINA)
+    consulta = (
+        select(Turno, CentroExtraccion, Provincia.nombre, Estudio)
+        .join(CentroExtraccion, CentroExtraccion.id == Turno.centro_id)
+        .join(Provincia, Provincia.id == CentroExtraccion.provincia_id)
+        .join(Estudio, Estudio.id == Turno.estudio_id)
+        .where(Turno.fecha_hora >= desde, Turno.fecha_hora < desde + timedelta(days=1))
+        .order_by(Turno.fecha_hora, CentroExtraccion.nombre)
+    )
+    filas = [tuple(fila) for fila in session.execute(consulta)]
+    ids = [e.id for *_, e in filas]
+    con_consentimiento = set(session.scalars(
+        select(ConsentimientoFirmado.estudio_id).where(ConsentimientoFirmado.estudio_id.in_(ids))))
+    return [(t, c, p, e, e.id in con_consentimiento) for t, c, p, e in filas]
+
+
+def registrar_inasistencia(session: Session, turno_id: str, administrativo: Usuario, mail: MailSender | None = None,
+                           ahora: datetime | None = None) -> tuple[Turno, CentroExtraccion, Estudio]:
+    """El centro avisa que el paciente no vino (escenario "Extracción fallida por inasistencia").
+    Misma regla que el proceso automático, pero ya, sin esperar al día siguiente. Solo para un turno
+    reservado cuyo horario ya pasó."""
+    turno = session.get(Turno, turno_id) if validar_uuid(turno_id) else None
+    if turno is None:
+        raise ApiError(404, "TURNO_NO_ENCONTRADO", "El turno no existe")
+    estudio = session.scalars(select(Estudio).where(Estudio.id == turno.estudio_id).with_for_update()).first()
+    if turno.estado != EstadoTurno.reservado or estudio.estado != EstadoEstudio.turno_sacado:
+        raise ApiError(409, "TURNO_NO_VIGENTE", "Solo se registra la inasistencia de un turno reservado")
+    if turno.fecha_hora > _ahora(ahora):
+        raise ApiError(409, "TURNO_NO_PASO", "Todavía no llegó el horario del turno")
+    _marcar_inasistencia(session, turno, estudio, usuario_id=administrativo.id, mail=mail)
+    session.commit()
+    return turno, session.get(CentroExtraccion, turno.centro_id), estudio

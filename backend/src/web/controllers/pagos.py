@@ -4,6 +4,7 @@ from flask import Blueprint, g, request
 from src.adapters.cupones import get_cupones
 from src.core.avisos.mail_service import get_mail_sender
 from src.core.database import get_db
+from src.core.pagos import cuotas as cuotas_service
 from src.core.pagos import service as pagos_service
 from src.core.pagos.cupones import leer_codigo
 from src.web.security import require_permission
@@ -24,7 +25,10 @@ def pendientes():
 @require_permission("presupuesto_ver")
 def mios():
     """Para la pantalla "Presupuesto y pago" del paciente: sus estudios con su situación de pago."""
-    return estudios_del_paciente_view(pagos_service.listar_estudios_del_paciente(get_db(), g.usuario))
+    db = get_db()
+    estudios = pagos_service.listar_estudios_del_paciente(db, g.usuario)
+    planes = {estudio.id: cuotas_service.plan_vigente(db, estudio) for estudio, _, _ in estudios}
+    return estudios_del_paciente_view(estudios, planes)
 
 
 @bp.post("/estudios/<estudio_id>/presupuesto")

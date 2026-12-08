@@ -8,8 +8,12 @@
 //   recargar) y localStorage (queda guardado aunque se cierre el navegador).
 // - id de dispositivo -> localStorage: tiene que persistir entre sesiones para que el backend reconozca
 //   el dispositivo y no pida el código por mail cada vez. No es una credencial: sin la contraseña no sirve.
+// - conversación con el chatbot -> sessionStorage: el paciente la sigue viendo si va a otra pantalla y vuelve,
+//   y se borra al cerrar sesión (clearToken) o la pestaña. Se guarda con el id del usuario para no mostrarle
+//   a nadie la conversación de otro.
 const CLAVE_TOKEN = 'exoma:token'
 const CLAVE_DISPOSITIVO = 'exoma:dispositivo'
+const CLAVE_CHATBOT = 'exoma:chatbot'
 
 export function getToken() {
   return sessionStorage.getItem(CLAVE_TOKEN)
@@ -21,6 +25,22 @@ export function setToken(token) {
 
 export function clearToken() {
   sessionStorage.removeItem(CLAVE_TOKEN)
+  sessionStorage.removeItem(CLAVE_CHATBOT)
+}
+
+// La conversación con el chatbot del usuario ({ conversacionId, mensajes }), o null si no hay.
+export function getConversacionChatbot(usuarioId) {
+  try {
+    const guardada = JSON.parse(sessionStorage.getItem(CLAVE_CHATBOT))
+    return guardada?.usuarioId === usuarioId ? guardada.conversacion : null
+  } catch {
+    return null
+  }
+}
+
+export function setConversacionChatbot(usuarioId, conversacion) {
+  if (conversacion) sessionStorage.setItem(CLAVE_CHATBOT, JSON.stringify({ usuarioId, conversacion }))
+  else sessionStorage.removeItem(CLAVE_CHATBOT)
 }
 
 // Identificador aleatorio del dispositivo: se genera una sola vez y se manda en cada pedido (X-Device-Id).

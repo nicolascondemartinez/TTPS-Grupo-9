@@ -4,6 +4,9 @@
 - SmtpMailSender: envío real por SMTP (MAIL_MODE=smtp).
 - MemoryMailSender: guarda los mails en una lista (lo usan los tests).
 """
+import json
+import urllib.error
+import urllib.request
 import logging
 import smtplib
 from dataclasses import dataclass
@@ -56,6 +59,31 @@ class SmtpMailSender:
             servidor.send_message(mensaje)
 
 
+class BrevoMailSender:
+    URL = "https://api.brevo.com/v3/smtp/email"
+
+    def __init__(self, api_key: str, remitente: str, nombre: str = "Exoma Clínico"):
+        self.api_key, self.remitente, self.nombre = api_key, remitente, nombre
+
+    def send(self, destino: str, asunto: str, cuerpo: str) -> None:
+        datos = json.dumps({
+            "sender": {"email": self.remitente, "name": self.nombre},
+            "to": [{"email": destino}],
+            "subject": asunto,
+            "textContent": cuerpo,
+        }).encode()
+        pedido = urllib.request.Request(
+            self.URL, data=datos, method="POST",
+            headers={"api-key": self.api_key, "content-type": "application/json", "accept": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(pedido, timeout=15) as respuesta:
+                respuesta.read()
+        except (urllib.error.URLError, OSError):
+            logger.exception("Falló el envío de mail a %s (asunto: %s)", destino, asunto)
+            raise
+
+
 def crear_mail_sender(config) -> MailSender:
     modo = config.get("MAIL_MODE", "console")
     if modo == "smtp":
@@ -65,8 +93,12 @@ def crear_mail_sender(config) -> MailSender:
             config["SMTP_HOST"], config["SMTP_PORT"], config["SMTP_USER"], config["SMTP_PASSWORD"],
             config["MAIL_FROM"], config["SMTP_USE_TLS"],
         )
+    if modo == "brevo":
+        if not config.get("BREVO_API_KEY"):
+            raise RuntimeError("MAIL_MODE=brevo requiere BREVO_API_KEY")
+        return BrevoMailSender(config["BREVO_API_KEY"], config["MAIL_FROM"])
     if modo != "console":
-        raise RuntimeError(f"MAIL_MODE inválido: {modo!r} (console | smtp)")
+        raise RuntimeError(f"MAIL_MODE inválido: {modo!r} (console | smtp | brevo)")
     logger.warning("MAIL_MODE=console: los mails se escriben en el log (no usar en producción)")
     return ConsoleMailSender()
 

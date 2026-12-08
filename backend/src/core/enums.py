@@ -89,11 +89,14 @@ class TipoAviso(str, Enum):
     reautorizacion_solicitada = "reautorizacion_solicitada"
     diferencia_a_abonar = "diferencia_a_abonar"
     puede_sacar_turno = "puede_sacar_turno"
+    cuota_pagada = "cuota_pagada"
     recordatorio_turno = "recordatorio_turno"
     remuestreo = "remuestreo"
     pago_perdido = "pago_perdido"
     resultado_para_analizar = "resultado_para_analizar"
     resultado_disponible = "resultado_disponible"
+    cupon_asignado = "cupon_asignado"  # el médico le asignó un cupón de descuento al paciente
+    medico_autorizado = "medico_autorizado"  # un paciente autorizó al médico a ver su historia clínica
     orden_del_dia_asignada = "orden_del_dia_asignada"
 
 

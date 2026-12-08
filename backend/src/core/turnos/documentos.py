@@ -7,31 +7,22 @@ o el tutor.
 """
 from dataclasses import dataclass
 from datetime import date, datetime
-from io import BytesIO
-
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
+
+from src.core.common.pdf import CHICO as _CHICO
+from src.core.common.pdf import GRIS, TINTA
+from src.core.common.pdf import SECCION as _SECCION
+from src.core.common.pdf import TEXTO as _TEXTO
+from src.core.common.pdf import codigo_estudio as _codigo
+from src.core.common.pdf import documento as _documento
+from src.core.common.pdf import tabla_datos as _tabla_datos
 
 from src.core.turnos.calendario import ZONA_ARGENTINA
-
-VIOLETA = colors.HexColor("#6D28D9")
-TINTA = colors.HexColor("#160F2E")
-GRIS = colors.HexColor("#5B5373")
-LINEA = colors.HexColor("#E4DEF2")
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre"]
-
-_TITULO = ParagraphStyle("titulo", fontName="Helvetica-Bold", fontSize=18, leading=22, textColor=TINTA)
-_MARCA = ParagraphStyle("marca", fontName="Helvetica-Bold", fontSize=10, leading=12, textColor=VIOLETA)
-_SECCION = ParagraphStyle("seccion", fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=VIOLETA,
-                          spaceBefore=10, spaceAfter=4)
-_TEXTO = ParagraphStyle("texto", fontName="Helvetica", fontSize=10, leading=14, textColor=TINTA)
-_CHICO = ParagraphStyle("chico", fontName="Helvetica", fontSize=8, leading=10, textColor=GRIS)
 
 
 @dataclass
@@ -54,30 +45,6 @@ def es_menor(fecha_nacimiento: date, al_dia: date) -> bool:
 def _fecha_larga(momento: datetime) -> str:
     local = momento.astimezone(ZONA_ARGENTINA)
     return f"{DIAS[local.weekday()]} {local.day} de {MESES[local.month - 1]} de {local.year}, {local:%H:%M} hs"
-
-
-def _codigo(estudio_id: str) -> str:
-    return f"EST-{estudio_id[:8].upper()}"
-
-
-def _tabla_datos(filas: list[tuple[str, str]]) -> Table:
-    tabla = Table([[Paragraph(f"<b>{k}</b>", _TEXTO), Paragraph(v, _TEXTO)] for k, v in filas], colWidths=[45 * mm, None])
-    tabla.setStyle(TableStyle([
-        ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINEA),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-    ]))
-    return tabla
-
-
-def _documento(titulo: str, contenido: list) -> bytes:
-    buffer = BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm,
-                            topMargin=18 * mm, bottomMargin=18 * mm, title=titulo, author="Exoma Clínico")
-    encabezado = [Paragraph("EXOMA CLÍNICO · Laboratorio de genética clínica", _MARCA), Spacer(1, 2 * mm),
-                  Paragraph(titulo, _TITULO), Spacer(1, 6 * mm)]
-    doc.build(encabezado + contenido)
-    return buffer.getvalue()
 
 
 def generar_orden(datos: DatosTurno) -> bytes:

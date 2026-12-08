@@ -57,3 +57,28 @@ def consentimiento_view(consentimiento) -> dict:
         "cargado": consentimiento is not None,
         "subido_at": consentimiento.subido_at.isoformat() if consentimiento else None,
     }
+
+
+
+def turnos_del_dia_view(dia, filas) -> dict:
+    """Para el administrativo. filas: [(turno, centro, provincia, estudio, tiene_consentimiento)]."""
+    return {
+        "fecha": dia.isoformat(),
+        "turnos": [
+            {
+                "id": str(turno.id),
+                "estudio_id": str(estudio.id),
+                "fecha_hora": _hora_local(turno.fecha_hora),
+                "estado": turno.estado.value,
+                "centro": centro.nombre,
+                "provincia": provincia,
+                "paciente": f"{estudio.paciente.usuario.apellido}, {estudio.paciente.usuario.nombre}",
+                "dni": estudio.paciente.dni,
+                "estado_estudio": estudio.estado.value,
+                "inasistencias": estudio.inasistencias,
+                "inasistencias_maximas": MAXIMO_INASISTENCIAS,
+                "consentimiento_cargado": tiene_consentimiento,
+            }
+            for turno, centro, provincia, estudio, tiene_consentimiento in filas
+        ],
+    }

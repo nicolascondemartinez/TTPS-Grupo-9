@@ -25,19 +25,42 @@ const VACIO = { parentesco: '', nombre: '', sexo: '', edad: null, fallecido: fal
 const SEXOS = { hombre: 'Hombre', mujer: 'Mujer', no_identificado: 'No sé' }
 const OPCIONES_SEXO = [{ valor: '', texto: 'Elegí el sexo' }, ...Object.entries(SEXOS).map(([valor, texto]) => ({ valor, texto }))]
 
-function problemasDe(f) {
+// Diferencia mínima de edad con el paciente según el parentesco (la misma regla que el backend): un progenitor, al
+// menos 13 años más y un abuelo 26; un hijo, al menos 13 años menos y un nieto 26. Hermanos, tíos, primos, etc.
+// pueden tener cualquier edad. Positiva: el familiar es mayor; negativa: menor.
+const GENERACION = 13
+const DIFERENCIA_MINIMA = [
+  [['progenitor', 'padre', 'madre'], GENERACION],
+  [['abuel'], 2 * GENERACION],
+  [['hijo', 'hija'], -GENERACION],
+  [['niet'], -2 * GENERACION],
+]
+const sinTildes = (t) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+
+function problemaDeEdad(parentesco, edad, edadPaciente) {
+  if (edad === null || edadPaciente === null || edadPaciente === undefined) return null
+  const p = sinTildes(parentesco)
+  const regla = DIFERENCIA_MINIMA.find(([palabras]) => palabras.some((w) => p.includes(w)))
+  if (!regla) return null
+  const diferencia = regla[1]
+  const noConcuerda = diferencia > 0 ? edad < edadPaciente + diferencia : edad > edadPaciente + diferencia
+  return noConcuerda ? 'No concuerda con la edad del paciente.' : null
+}
+
+function problemasDe(f, edadPaciente) {
   const problemas = {}
   if (!f.parentesco.trim()) problemas.parentesco = 'Elegí el parentesco.'
   if (f.nombre.trim().split(/\s+/).filter(Boolean).length < 2) problemas.nombre = 'Ingresá nombre y apellido.'
   if (!f.sexo) problemas.sexo = 'Elegí el sexo (o "No sé").'
   if (f.desconocido && !['hombre', 'mujer'].includes(f.sexo)) problemas.sexo = 'Indicá si es el padre o la madre.'
   if (f.edad !== null && (!Number.isInteger(f.edad) || f.edad < 0 || f.edad > 120)) problemas.edad = 'Ingresá la edad en años (0 a 120).'
+  else if (problemaDeEdad(f.parentesco, f.edad, edadPaciente)) problemas.edad = problemaDeEdad(f.parentesco, f.edad, edadPaciente)
   return problemas
 }
 
 const sinEnter = (e) => { if (e.key === 'Enter') e.preventDefault() }
 
-export default function SeccionFamiliares({ valor, onChange, errores = {}, deshabilitado = false }) {
+export default function SeccionFamiliares({ valor, onChange, errores = {}, deshabilitado = false, edadPaciente = null }) {
   const [parentescos, setParentescos] = useState(null) // null: cargando | [] y error: escribir a mano
   const [errorCatalogo, setErrorCatalogo] = useState(false)
   const [patologias, setPatologias] = useState([])
@@ -72,7 +95,7 @@ export default function SeccionFamiliares({ valor, onChange, errores = {}, desha
   function guardar() {
     const { desconocido, ...resto } = edicion.datos
     const datos = { ...resto, nombre: resto.nombre.trim().replace(/\s+/g, ' ') }
-    const encontrados = problemasDe(datos)
+    const encontrados = problemasDe(datos, edadPaciente)
     setProblemas(encontrados)
     if (Object.keys(encontrados).length) return
     onChange(edicion.indice === null ? [...valor, datos] : valor.map((f, i) => (i === edicion.indice ? datos : f)))
