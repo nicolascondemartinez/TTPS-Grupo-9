@@ -84,7 +84,7 @@ export default function SeguimientoMuestra({ estudioId, titulo = 'Ubicación de 
                 {datos.llegada_central_at ? ` · ${formatearHora(datos.llegada_central_at)}` : ''}
               </Chip>
             ) : (
-              <Chip tipo="curso">En camino al laboratorio central (todavía no llegó)</Chip>
+              <Chip tipo="curso">La muestra todavía no llegó al laboratorio central.</Chip>
             )}
           </div>
 
