@@ -30,8 +30,14 @@ Una entrada por decisión. Sirve para la defensa: cada "¿por qué hicieron X?" 
 - **Decisión:** es positivo si hay alguna variante patogénica en cualquiera de los genes analizados (de la patología, agregados a mano o de hallazgos secundarios). Las VUS, benignas e inocuas se listan en el informe pero no lo vuelven positivo.
 - **Por qué:** es la regla del escenario "Generar el informe del estudio" y de la entrevista: el diagnóstico se hace si la variante es patogénica. La clasificación de cada variante la pone el módulo 5, no el bioinformático.
 
-### D-13: Muestra no legible en Corea (pendiente)
+### D-04: Muestra no legible en Corea (pendiente)
 - **Fecha:** 2026-12-05
 - **Contexto:** el cliente dijo que si el ADN llega desnaturalizado hay que volver a tomar la muestra sin costo. El flujo de análisis solo contempla que Corea manda datos válidos.
 - **Decisión:** por ahora no está cubierto. Falta definir cómo se registra "Corea no pudo leer la muestra" y cómo se conecta con el remuestreo de la persona 4 (el estudio vuelve a Pagado y se avisa al paciente).
 - **Por qué:** es una decisión que cruza con logística y con el cliente. A consultar.
+
+### D-05: El CDSS reemplaza la regla local del diagnóstico presuntivo
+- **Fecha:** 2026-12-08
+- **Contexto:** la regla local (cardinal o dos secundarios) convive con el módulo 4 (CDSS), que sugiere la patología según una estrategia configurable.
+- **Decisión:** con CDSS_MODE=real, cada patología sospechada es válida si está entre las que sugiere el CDSS (incluye empates). Las patologías fuera de las 5 se validan con la regla local, y la sospecha familiar no cambia. Si el CDSS no responde, el alta devuelve 503.
+- **Por qué:** el cliente definió el CDSS como el sistema de soporte a la decisión. Sin caída silenciosa a la regla local porque las dos reglas dan resultados distintos (el CDSS exige síntoma cardinal; la local acepta dos secundarios).
