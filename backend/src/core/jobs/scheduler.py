@@ -12,6 +12,7 @@ import sys
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from flask.helpers import get_debug_flag
 
 from src.core.jobs.registro import TAREAS, ejecutar
 from src.core.turnos.calendario import ZONA_ARGENTINA
@@ -25,8 +26,8 @@ def iniciar_scheduler(app) -> BackgroundScheduler | None:
     # los comandos de consola (flask seed-db, flask ejecutar-tarea, ...) también crean la app: ahí no se prende
     if os.path.basename(sys.argv[0]) == "flask" and "run" not in sys.argv[1:]:
         return None
-    # con `flask run` en modo debug el back arranca dos procesos (el que recarga y el que atiende): solo en el segundo
-    if app.debug and os.environ.get("WERKZEUG_RUN_MAIN") != "true":
+    # con `flask run --debug` el back arranca dos procesos (el que recarga y el que atiende): solo en el segundo
+    if get_debug_flag() and os.environ.get("WERKZEUG_RUN_MAIN") != "true":
         return None
 
     scheduler = BackgroundScheduler(timezone=ZONA_ARGENTINA)
