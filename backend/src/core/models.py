@@ -8,6 +8,7 @@ from src.core.clinico.models import (Familiar, Paciente, PacienteMedicoAutorizad
 from src.core.estudios.models import (Analisis, AnalisisGen, AnalisisPatologia,
                                     AnalisisVariante, Estudio,
                                     EstudioHistorialEstado, Gen)
+from src.core.jobs.models import JobRun
 from src.core.logistica.models import (Lote, OrdenDelDia, OrdenParada,
                                      ParadaEstudio)
 from src.core.pagos.models import (Cobertura, Cuota, Cupon, DocumentacionJudicial,

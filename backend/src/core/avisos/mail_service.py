@@ -7,6 +7,7 @@
 import json
 import urllib.error
 import urllib.request
+import uuid
 import logging
 import smtplib
 from dataclasses import dataclass
@@ -42,46 +43,38 @@ class MemoryMailSender:
         self.enviados.append(MailEnviado(destino, asunto, cuerpo))
 
 
-class SmtpMailSender:
-    def __init__(self, host: str, port: int, user: str, password: str, remitente: str, usar_tls: bool = True):
-        self.host, self.port, self.user, self.password = host, port, user, password
-        self.remitente, self.usar_tls = remitente, usar_tls
+class NotificacionesMailSender:
+    """API de Notificaciones por Email: el POST responde 'recibido', el correo sale después."""
+
+    def __init__(self, base_url: str, api_key: str, intentos: int = 2):
+        self.base_url, self.api_key, self.intentos = base_url.rstrip("/"), api_key, intentos
 
     def send(self, destino: str, asunto: str, cuerpo: str) -> None:
-        mensaje = EmailMessage()
-        mensaje["From"], mensaje["To"], mensaje["Subject"] = self.remitente, destino, asunto
-        mensaje.set_content(cuerpo)
-        with smtplib.SMTP(self.host, self.port, timeout=15) as servidor:
-            if self.usar_tls:
-                servidor.starttls()
-            if self.user:
-                servidor.login(self.user, self.password)
-            servidor.send_message(mensaje)
-
-
-class BrevoMailSender:
-    URL = "https://api.brevo.com/v3/smtp/email"
-
-    def __init__(self, api_key: str, remitente: str, nombre: str = "Exoma Clínico"):
-        self.api_key, self.remitente, self.nombre = api_key, remitente, nombre
-
-    def send(self, destino: str, asunto: str, cuerpo: str) -> None:
+        clave = f"aviso-{uuid.uuid4()}"
         datos = json.dumps({
-            "sender": {"email": self.remitente, "name": self.nombre},
-            "to": [{"email": destino}],
-            "subject": asunto,
-            "textContent": cuerpo,
+            "asunto": asunto,
+            "mensaje": cuerpo,
+            "destinatarios": [{"canal": "email", "destino": destino}],
         }).encode()
-        pedido = urllib.request.Request(
-            self.URL, data=datos, method="POST",
-            headers={"api-key": self.api_key, "content-type": "application/json", "accept": "application/json"},
-        )
-        try:
-            with urllib.request.urlopen(pedido, timeout=15) as respuesta:
-                respuesta.read()
-        except (urllib.error.URLError, OSError):
-            logger.exception("Falló el envío de mail a %s (asunto: %s)", destino, asunto)
-            raise
+        for intento in range(1, self.intentos + 1):
+            pedido = urllib.request.Request(
+                f"{self.base_url}/avisos", data=datos, method="POST",
+                headers={"X-API-Key": self.api_key, "Idempotency-Key": clave,
+                         "Content-Type": "application/json"},
+            )
+            try:
+                with urllib.request.urlopen(pedido, timeout=15) as respuesta:
+                    respuesta.read()
+                return
+            except urllib.error.HTTPError as e:
+                detalle = e.read().decode(errors="replace")
+                logger.error("Notificaciones respondió %s: %s", e.code, detalle)
+                if e.code < 500 or intento == self.intentos:
+                    raise
+            except (urllib.error.URLError, OSError):
+                logger.exception("Falló el envío de mail a %s (asunto: %s)", destino, asunto)
+                if intento == self.intentos:
+                    raise
 
 
 def crear_mail_sender(config) -> MailSender:
@@ -93,12 +86,12 @@ def crear_mail_sender(config) -> MailSender:
             config["SMTP_HOST"], config["SMTP_PORT"], config["SMTP_USER"], config["SMTP_PASSWORD"],
             config["MAIL_FROM"], config["SMTP_USE_TLS"],
         )
-    if modo == "brevo":
-        if not config.get("BREVO_API_KEY"):
-            raise RuntimeError("MAIL_MODE=brevo requiere BREVO_API_KEY")
-        return BrevoMailSender(config["BREVO_API_KEY"], config["MAIL_FROM"])
+    if modo == "notificaciones":
+        if not config.get("NOTIF_API_URL") or not config.get("NOTIF_API_KEY"):
+            raise RuntimeError("MAIL_MODE=notificaciones requiere NOTIF_API_URL y NOTIF_API_KEY")
+        return NotificacionesMailSender(config["NOTIF_API_URL"], config["NOTIF_API_KEY"])
     if modo != "console":
-        raise RuntimeError(f"MAIL_MODE inválido: {modo!r} (console | smtp | brevo)")
+        raise RuntimeError(f"MAIL_MODE inválido: {modo!r} (console | smtp | notificaciones)")
     logger.warning("MAIL_MODE=console: los mails se escriben en el log (no usar en producción)")
     return ConsoleMailSender()
 

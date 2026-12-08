@@ -21,7 +21,8 @@ from src.core.avisos.mail_service import MailSender
 from src.core.clinico import familiares as familiares_service
 from src.core.clinico.credenciales import asignar_contrasena_temporal, enviar_credenciales
 from src.core.clinico.acceso import es_medico_del_alta, filtro_pacientes_visibles, obtener_paciente_visible
-from src.core.clinico.diagnostico import validar_diagnosticos, validar_sospecha_familiar
+from src.core.clinico.cdss import validar_diagnosticos_presuntivos
+from src.core.clinico.diagnostico import validar_sospecha_familiar
 from src.core.clinico.service import obtener_patologia, sintoma_en_cache
 from src.core.common.errors import ApiError
 from src.core.enums import RolUsuario, TipoSospecha
@@ -41,7 +42,7 @@ def _validar_diagnostico(datos: dict, patologias, familiares) -> None:
         mensaje = "Para una sospecha familiar, cargá al familiar que tiene diagnosticada la patología sospechada."
     else:
         codigos = [s["snomed_code"] for s in datos["sintomas"]]
-        resultados = validar_diagnosticos(patologias, codigos)
+        resultados = validar_diagnosticos_presuntivos(patologias, codigos)
         valido = all(r.valido for r in resultados)
         mensaje = "El diagnóstico presuntivo no es consistente con los síntomas del paciente."
     if not valido:

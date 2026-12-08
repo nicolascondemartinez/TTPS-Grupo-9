@@ -10,6 +10,8 @@ class Config:
     BACKEND_URL = os.environ.get("BACKEND_URL", "")
     ADAPTERS_MODE = os.environ.get("ADAPTERS_MODE", "mock")  # mock | real
     TIMEZONE = "America/Argentina/Buenos_Aires"
+    # Tareas programadas dentro del back (recordatorios, inasistencias, orden del día, obras sociales)
+    SCHEDULER_ENABLED = os.environ.get("SCHEDULER_ENABLED", "false").lower() == "true"
 
     # --- Autenticación ---
     SESSION_TTL_HOURS = int(os.environ.get("SESSION_TTL_HOURS", "8"))
@@ -19,15 +21,10 @@ class Config:
     # Si es "false", el login no pide código por mail en dispositivos nuevos (el dispositivo queda registrado igual)
     DEVICE_VERIFICATION_ENABLED = os.environ.get("DEVICE_VERIFICATION_ENABLED", "true").lower() == "true"
 
-    # --- Mails: "console" (simulado: escribe en el log) | "smtp" ---
+    # --- Mails: "console" (simulado: escribe en el log) | "smtp" | "notificaciones" ---
     MAIL_MODE = os.environ.get("MAIL_MODE", "console")
-    MAIL_FROM = os.environ.get("MAIL_FROM", "no-responder@exoma.local")
-    SMTP_HOST = os.environ.get("SMTP_HOST", "")
-    SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
-    SMTP_USER = os.environ.get("SMTP_USER", "")
-    SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
-    SMTP_USE_TLS = os.environ.get("SMTP_USE_TLS", "true").lower() == "true"
-    BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+    NOTIF_API_URL = os.environ.get("NOTIF_API_URL", "") 
+    NOTIF_API_KEY = os.environ.get("NOTIF_API_KEY", "") 
 
 
 class DevelopmentConfig(Config):
@@ -37,7 +34,7 @@ class DevelopmentConfig(Config):
 class TestingConfig(Config):
     TESTING = True
     DEVICE_VERIFICATION_ENABLED = True
-
+    SCHEDULER_ENABLED = False
 
 class ProductionConfig(Config):
     pass

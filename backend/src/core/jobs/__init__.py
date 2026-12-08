@@ -1,0 +1,1 @@
+"""Tareas programadas (scheduler): recordatorios de turno, inasistencias, orden del día y obras sociales."""

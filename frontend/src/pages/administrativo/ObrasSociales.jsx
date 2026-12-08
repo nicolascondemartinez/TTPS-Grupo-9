@@ -129,7 +129,7 @@ export default function ObrasSociales() {
     <>
       <EncabezadoPagina etiqueta="Pagos" titulo="Obras sociales">
         <Boton onClick={consultarTodas} disabled={ocupado || estado !== 'listo'}>
-          {ocupado ? 'Consultando…' : 'Consultar pendientes al módulo 6'}
+          {ocupado ? 'Consultando…' : 'Consultar autorizaciones pendientes'}
         </Boton>
       </EncabezadoPagina>
 
