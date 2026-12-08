@@ -128,6 +128,16 @@ def generar_ordenes_del_dia( session: Session,
             for c, _ in centros_dict.values()
         ]
         recorrido = adapter.optimizar(para_ordenar)
+        paradas_ordenadas = list(recorrido.paradas)
+        if len(paradas_ordenadas) >= 2:
+            def _dist_al_central(c):
+                return (
+                    (c.latitud - LABORATORIO_CENTRAL["latitud"]) ** 2
+                    + (c.longitud - LABORATORIO_CENTRAL["longitud"]) ** 2
+                )
+
+            if _dist_al_central(paradas_ordenadas[0]) < _dist_al_central(paradas_ordenadas[-1]):
+                paradas_ordenadas.reverse()
 
         orden = OrdenDelDia(fecha=fecha, transportista_id=transportista.usuario_id)
         session.add(orden)
