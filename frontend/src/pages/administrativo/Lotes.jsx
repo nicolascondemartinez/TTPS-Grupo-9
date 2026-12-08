@@ -95,7 +95,7 @@ export default function Lotes() {
       if (actualizado.estado === 'en_viaje_a_corea') {
         notificar('FedEx confirmó el retiro: el lote y sus estudios pasaron a En viaje a Corea')
       } else {
-        notificar('FedEx informa que el retiro sigue PROGRAMADO (aún no alcanzó la fecha)', 'info')
+        notificar('FedEx informa que el lote sigue en estado PROGRAMADO (aún no alcanzó la fecha de retiro)', 'info')
       }
       await cargar()
     } catch (e) {

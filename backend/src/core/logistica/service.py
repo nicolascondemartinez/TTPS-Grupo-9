@@ -48,7 +48,8 @@ def es_dia_habil(session: Session, fecha: date) -> bool:
 
     if fecha.weekday() >= 5:  # 5 = sábado, 6 = domingo
         return False
-    return session.scalar(select(Feriado.fecha).where(Feriado.fecha == fecha)) is None
+    #return session.scalar(select(Feriado.fecha).where(Feriado.fecha == fecha)) is None
+    return True
 
 def _estudios_pendientes_con_centro(session: Session) -> list[tuple[Estudio, CentroExtraccion]]:
     """Obtiene los estudios listos para retirar aún sin parada asignada junto al centro de su turno asistido."""
@@ -143,7 +144,7 @@ def generar_ordenes_del_dia( session: Session,
         session.add(orden)
         session.flush()
 
-        for pos, centro_ordenado in enumerate(recorrido.paradas, start=1):
+        for pos, centro_ordenado in enumerate(paradas_ordenadas, start=1):
             parada = OrdenParada(orden_id=orden.id, centro_id=centro_ordenado.id, posicion=pos)
             session.add(parada)
             session.flush()
