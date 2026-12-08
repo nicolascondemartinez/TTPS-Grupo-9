@@ -73,6 +73,8 @@ PERMISOS_POR_ROL: dict[RolUsuario, list[str]] = {
         "estudio_ver",
         "extraccion_registrar",
         "inasistencia_registrar",
+        "job_ejecutar",
+        "job_listar",
         "lote_listar",
         "lote_programar_retiro",
         "movimiento_listar",

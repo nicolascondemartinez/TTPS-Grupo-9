@@ -39,6 +39,7 @@ import Analisis from './pages/bioinformatico/Analisis.jsx'
 import ObrasSocialesAdmin from './pages/administrativo/ObrasSociales.jsx'
 import TurnosAdmin from './pages/administrativo/Turnos.jsx'
 import Movimientos from './pages/administrativo/Movimientos.jsx'
+import Tareas from './pages/administrativo/Tareas.jsx'
 
 // Lleva a cada usuario a la primera pantalla de su rol (solo se renderiza con sesión: lo garantiza RutaProtegida).
 function Inicio() {
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="/administrativo/obras-sociales" element={<ObrasSocialesAdmin />} />
           <Route path="/administrativo/turnos" element={<TurnosAdmin />} />
           <Route path="/administrativo/movimientos" element={<Movimientos />} />
+          <Route path="/administrativo/tareas" element={<Tareas />} />
           <Route path="/administrativo/lotes" element={<Lotes />} />
           <Route path="/administrativo/logistica" element={<LogisticaAdmin />} />
           <Route path="/administrativo/transportistas" element={<Transportistas />} />

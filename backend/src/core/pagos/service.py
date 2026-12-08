@@ -48,10 +48,11 @@ def cantidad_de_genes(estudio: Estudio) -> int:
 
 # --- Busqueda y acceso ---
 
-def obtener_estudio(session: Session, estudio_id: str, usuario: Usuario, bloquear: bool = False) -> Estudio:
+def obtener_estudio(session: Session, estudio_id: str, usuario: Usuario | None, bloquear: bool = False) -> Estudio:
     """El estudio, si existe y el usuario lo puede ver. Un paciente solo ve los suyos: si no es suyo,
-    se responde 404 (y no 403) para no revelar que el estudio existe.
-
+    se responde 404 (y no 403) para no revelar que el estudio existe. usuario None = lo pide el sistema
+    (una tarea programada).
+    
     bloquear=True traba la fila hasta el commit: si llegan dos pagos a la vez, el segundo espera
     al primero y después encuentra el estudio ya pagado.
     """
@@ -61,7 +62,8 @@ def obtener_estudio(session: Session, estudio_id: str, usuario: Usuario, bloquea
     if bloquear:
         consulta = consulta.with_for_update()
     estudio = session.scalars(consulta).first()
-    if estudio is None or (usuario.rol == RolUsuario.paciente and estudio.paciente_id != usuario.id):
+    if estudio is None or (usuario is not None and usuario.rol == RolUsuario.paciente
+                           and estudio.paciente_id != usuario.id):
         raise ApiError(404, "ESTUDIO_NO_ENCONTRADO", "El estudio no existe")
     return estudio
 

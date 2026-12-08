@@ -40,6 +40,7 @@ export const MENU = {
     { texto: 'Recorridos', ruta: '/administrativo/logistica', icono: 'camion' },
     { texto: 'Lotes', ruta: '/administrativo/lotes', icono: 'caja' },
     { texto: 'Movimientos', ruta: '/administrativo/movimientos', icono: 'tarjeta' },
+    { texto: 'Tareas programadas', ruta: '/administrativo/tareas', icono: 'reloj' },
     { texto: 'Avisos', ruta: '/avisos', icono: 'campana' },
   ],
   bioinformatico: [
