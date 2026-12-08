@@ -4,7 +4,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from src.adapters.snomed import SintomaSnomed, get_snomed
-from src.core.clinico.diagnostico import ResultadoDiagnostico, validar_diagnosticos
+from src.core.clinico.cdss import validar_diagnosticos_presuntivos
+from src.core.clinico.diagnostico import ResultadoDiagnostico
 from src.core.common.errors import ApiError
 from src.core.common.validation import validar_uuid
 from src.core.models import Patologia, PatologiaSintoma, Sintoma
@@ -72,7 +73,7 @@ def validar_diagnostico_presuntivo(session: Session, patologia_ids: list[str], c
                                    ) -> list[ResultadoDiagnostico]:
     """Un resultado por patología sospechada. 404 si alguna no existe."""
     patologias = [obtener_patologia(session, patologia_id) for patologia_id in patologia_ids]
-    return validar_diagnosticos(patologias, codigos_del_paciente)
+    return validar_diagnosticos_presuntivos(patologias, codigos_del_paciente)
 
 
 def modificar_patologia(session: Session, patologia_id: str, cardinales: list[dict], secundarios: list[dict]) -> Patologia:
