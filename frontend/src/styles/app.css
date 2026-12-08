@@ -76,6 +76,20 @@ h1, h2, h3, p { margin: 0; }
 .campo-con-icono .campo:focus { padding-left: 41px; }
 .campo-con-icono__icono { position: absolute; left: 14px; top: 14px; color: var(--texto-suave); pointer-events: none; }
 select.campo { appearance: auto; }
+.campo-con-ojo { position: relative; }
+.campo-con-ojo .campo { padding-right: 48px; }
+.campo-con-ojo .campo:focus { padding-right: 47px; } /* el foco suma 1 px de borde */
+.campo-con-ojo input::-ms-reveal { display: none; }   /* Edge trae su propio ojo: evita que aparezcan dos */
+.campo-con-ojo__boton {
+  position: absolute; right: 6px; top: 0; bottom: 0; margin: auto 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px;
+  background: transparent; color: var(--texto-suave); cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.campo-con-ojo__boton:hover { background: #f5f0ff; color: var(--violeta-600); }
+.campo-con-ojo__boton:focus-visible { outline: 3px solid var(--violeta-400); outline-offset: 1px; }
+@media (max-width: 820px) { .campo-con-ojo__boton { width: 40px; height: 40px; } }
 
 /* ---------- Selector de síntomas (autocompletado SNOMED) ---------- */
 .selector-sintomas__elegidos { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
