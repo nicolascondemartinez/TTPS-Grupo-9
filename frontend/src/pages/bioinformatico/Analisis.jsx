@@ -227,7 +227,7 @@ export default function Analisis() {
               )}
               {variantes.estado === 'listo' && (
                 <>
-                  {variantes.lista.length === 0 && <p>El módulo no tiene variantes para este gen.</p>}
+                  {variantes.lista.length === 0 && <p>No hay variantes registradas para este gen.</p>}
                   <fieldset className="variantes__lista">
                     <legend className="sr-only">Variantes de {gen.simbolo}</legend>
                     {variantes.lista.map((v) => {
