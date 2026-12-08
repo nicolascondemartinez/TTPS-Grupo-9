@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../api/client.js'
 import Boton from '../../components/Boton.jsx'
-import Campo from '../../components/Campo.jsx'
+// import Campo from '../../components/Campo.jsx' // lo usa el calendario de fecha simulada (comentado abajo)
 import Chip from '../../components/Chip.jsx'
 import EncabezadoPagina from '../../components/EncabezadoPagina.jsx'
 import { useNotificar } from '../../components/Notificaciones.jsx'
@@ -35,7 +35,10 @@ export default function Tareas() {
   const [datos, setDatos] = useState({ tareas: [], historial: [] })
   const [estado, setEstado] = useState('cargando') // cargando | listo | error
   const [error, setError] = useState('')
-  const [fecha, setFecha] = useState('') // vacía = hoy de verdad
+  // Fecha simulada desactivada para producción: siempre se ejecuta con el día real.
+  // Para volver a usarla, descomentar esto, el import de Campo y el calendario de abajo.
+  // const [fecha, setFecha] = useState('') // vacía = hoy de verdad
+  const fecha = ''
   const [ejecutando, setEjecutando] = useState(null) // nombre de la tarea que está corriendo
 
   const cargar = useCallback(() => {
@@ -108,6 +111,7 @@ export default function Tareas() {
     <>
       <EncabezadoPagina etiqueta="Sistema" titulo="Tareas programadas" />
 
+      {/* Calendario para simular otro día: desactivado para producción.
       <div className="admin__filtros">
         <Campo
           etiqueta="Simular el día de hoy (opcional)" type="date" value={fecha}
@@ -116,6 +120,7 @@ export default function Tareas() {
         />
         {fecha && <Boton variante="ghost" onClick={() => setFecha('')}>Usar el día real</Boton>}
       </div>
+      */}
 
       {estado === 'cargando' && <p role="status">Cargando tareas…</p>}
       {estado === 'error' && <p role="alert" className="admin__error">{error}</p>}
