@@ -25,5 +25,5 @@ export const ESTADOS_CUPON = {
   paciente: { texto: 'Asignado a paciente', tipo: 'atencion' },
   usado: { texto: 'Usado', tipo: 'listo' },
   vencido: { texto: 'Vencido', tipo: 'error' },
-  sin_datos: { texto: 'Sin datos del módulo', tipo: 'error' },
+  sin_datos: { texto: 'Sin datos disponibles', tipo: 'error' },
 }

@@ -79,7 +79,7 @@ TAREAS: dict[str, Tarea] = {t.nombre: t for t in [
           "Avisa por mail y en la plataforma a los pacientes con turno el próximo día hábil, con sus inasistencias.",
           "De lunes a viernes a las 8:00", _recordatorios, cron={"day_of_week": "mon-fri", "hour": 8}),
     Tarea("sincronizar_obras_sociales", "Respuestas de las obras sociales",
-          "Le pregunta al módulo 6 si las obras sociales respondieron las solicitudes pendientes.",
+          "Revisa si las obras sociales ya respondieron las solicitudes de autorización pendientes.",
           "Cada 30 minutos", _obras_sociales, intervalo={"minutes": 30}),
 ]}
 

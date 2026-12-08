@@ -106,7 +106,7 @@ function GenerarCupones({ alGenerar }) {
   }
 
   return (
-    <Tarjeta titulo="Generar cupones" subtitulo="Los genera el módulo de cupones y vencen a los 30 días.">
+    <Tarjeta titulo="Generar cupones" subtitulo="Se generan automáticamente y vencen a los 30 días.">
       <form className="cupones__generar" onSubmit={generar} noValidate>
         <Campo etiqueta="Descuento (%)" type="number" min="0.01" max="100" step="0.01" required value={descuento}
           onChange={(e) => setDescuento(e.target.value)} error={errores.descuento_porcentaje} />
