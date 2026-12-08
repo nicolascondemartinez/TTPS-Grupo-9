@@ -48,8 +48,8 @@ def es_dia_habil(session: Session, fecha: date) -> bool:
 
     if fecha.weekday() >= 5:  # 5 = sábado, 6 = domingo
         return False
-    #return session.scalar(select(Feriado.fecha).where(Feriado.fecha == fecha)) is None
-    return True
+    return session.scalar(select(Feriado.fecha).where(Feriado.fecha == fecha)) is None
+    
 
 def _estudios_pendientes_con_centro(session: Session) -> list[tuple[Estudio, CentroExtraccion]]:
     """Obtiene los estudios listos para retirar aún sin parada asignada junto al centro de su turno asistido."""

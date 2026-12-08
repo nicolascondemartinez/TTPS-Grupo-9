@@ -149,7 +149,10 @@ export default function Lotes() {
     {
       clave: 'retiro_programado_at',
       titulo: 'Retiro FedEx',
-      render: (l) => formatearFechaHora(l.retiro_programado_at),
+      render: (l) =>
+        l.retiro_programado_at
+          ? formatearFechaHora(l.retiro_programado_at)
+          : <span style={{ color: 'var(--texto-suave)' }}>Sin programar</span>,
     },
     {
       clave: 'acciones',
