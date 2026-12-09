@@ -1,9 +1,10 @@
 """Alta del estudio por el médico tratante (escenario "Dar de alta el estudio").
 
 1. El paciente tiene que ser uno que el médico puede ver, y no tener otro estudio sin finalizar.
-2. Los genes se piden a bioinformática (módulo 5): los de cada patología sospechada, los de hallazgos secundarios
-   si el médico los pide, y los manuales se validan uno por uno (tienen que existir en el módulo). Un gen que llega
-   por dos lados queda una vez (genes.unificar_genes).
+2. Los genes se piden a bioinformática (módulo 5): los de cada patología sospechada; de la lista de hallazgos
+   secundarios, los que elija el médico; y los manuales se validan uno por uno (tienen que existir en el módulo y no
+   ser de hallazgos secundarios, que se eligen en su lista). Un gen que llega por dos lados queda una vez
+   (genes.unificar_genes).
 3. Estudio en estado Creado, con su análisis original (número 1), sus patologías y sus genes; un solo commit.
    No hace falta avisar al administrativo: el estudio le aparece en "Presupuestos pendientes" (estado Creado
    y sin presupuesto).
@@ -24,7 +25,7 @@ from src.core.clinico.edad import MESES_POMPE_URGENTE_OPCIONAL, es_menor_de_4_me
 from src.core.clinico.service import obtener_patologia
 from src.core.common.errors import ApiError, validation_error
 from src.core.enums import EstadoEstudio, OrigenGen
-from src.core.estudios.genes import unificar_genes
+from src.core.estudios.genes import clave_de_gen, unificar_genes
 from src.core.pagos.service import precio
 from src.core.models import (Analisis, AnalisisGen, AnalisisPatologia, Estudio, Gen, Medico, Paciente, Patologia,
                              Usuario)
@@ -51,28 +52,54 @@ class GenesPedidos:
         return precio(len(self.genes)) if self.genes else None
 
 
-def validar_genes_manuales(simbolos: list[str], bioinformatica: Bioinformatica) -> list[str]:
-    """Cada gen tiene que existir en bioinformática; vuelven escritos como los guarda el módulo. 400 con los que no."""
-    encontrados, problemas = [], []
+def _validar_hallazgos(simbolos: list[str], de_hallazgos: dict[str, str], problemas: list[dict]) -> list[str]:
+    """Cada gen elegido tiene que estar en la lista de hallazgos secundarios de bioinformática; vuelven escritos como
+    los guarda el módulo."""
+    elegidos = []
     for i, simbolo in enumerate(simbolos):
+        gen = de_hallazgos.get(clave_de_gen(simbolo))
+        if gen is None:
+            problemas.append({"campo": f"hallazgos_secundarios[{i}]",
+                              "problema": f"el gen {simbolo} no está en la lista de hallazgos secundarios"})
+        else:
+            elegidos.append(gen)
+    return elegidos
+
+
+def _validar_manuales(simbolos: list[str], de_hallazgos: dict[str, str], bioinformatica: Bioinformatica,
+                      problemas: list[dict]) -> list[str]:
+    """Cada gen tiene que existir en bioinformática y no ser de hallazgos secundarios: esos se eligen en su lista, así
+    quedan con ese origen en el estudio y en el informe. Vuelven escritos como los guarda el módulo."""
+    encontrados = []
+    for i, simbolo in enumerate(simbolos):
+        if clave_de_gen(simbolo) in de_hallazgos:
+            problemas.append({"campo": f"genes_manuales[{i}]", "problema": f"el gen {simbolo} es de hallazgos "
+                              "secundarios: elegilo en esa lista"})
+            continue
         gen = bioinformatica.obtener_gen(simbolo)
         if gen is None:
             problemas.append({"campo": f"genes_manuales[{i}]", "problema": f"el gen {simbolo} no existe en bioinformática"})
         else:
             encontrados.append(gen)
-    if problemas:
-        raise validation_error(problemas)
     return encontrados
 
 
-def armar_genes(patologias: list[Patologia], hallazgos_secundarios: bool = False, manuales: list[str] = (),
+def armar_genes(patologias: list[Patologia], hallazgos_secundarios: list[str] = (), manuales: list[str] = (),
                 bioinformatica: Bioinformatica | None = None, excluir: list[str] = ()) -> GenesPedidos:
-    """`excluir`: genes que no se vuelven a pedir (en el re-análisis, los de los análisis anteriores)."""
+    """`hallazgos_secundarios`: los genes de esa lista que eligió el médico. `excluir`: genes que no se vuelven a pedir
+    (en el re-análisis, los de los análisis anteriores). 400 con cada gen que no corresponde."""
     bioinformatica = bioinformatica or get_bioinformatica()
+    de_hallazgos = ({clave_de_gen(g): g for g in bioinformatica.genes_hallazgos_secundarios()}
+                    if hallazgos_secundarios or manuales else {})
+    problemas = []
+    elegidos = _validar_hallazgos(list(hallazgos_secundarios), de_hallazgos, problemas)
+    encontrados = _validar_manuales(list(manuales), de_hallazgos, bioinformatica, problemas)
+    if problemas:
+        raise validation_error(problemas)
     pedidos = GenesPedidos(
         por_patologia={p: bioinformatica.genes_por_patologia(p.nombre) for p in patologias},
-        hallazgos_secundarios=bioinformatica.genes_hallazgos_secundarios() if hallazgos_secundarios else [],
-        manuales=validar_genes_manuales(list(manuales), bioinformatica),
+        hallazgos_secundarios=elegidos,
+        manuales=encontrados,
     )
     pedidos.genes = unificar_genes(
         por_patologia=[g for lista in pedidos.por_patologia.values() for g in lista],
@@ -169,7 +196,7 @@ def dar_de_alta(session: Session, datos: dict, medico: Usuario, hoy: date | None
         session.add(estudio)
         session.flush()
         analisis = Analisis(estudio_id=estudio.id, numero=1,
-                            incluye_hallazgos_secundarios=datos["hallazgos_secundarios"])
+                            incluye_hallazgos_secundarios=bool(datos["hallazgos_secundarios"]))
         session.add(analisis)
         session.flush()
         for patologia in patologias:

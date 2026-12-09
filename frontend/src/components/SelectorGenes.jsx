@@ -6,13 +6,14 @@ import Icono from './Icono.jsx'
 // Autocompletado de genes de bioinformática (escenario "Agregar genes manualmente al estudio"). Mismo
 // comportamiento y estilos que SelectorSintomas: no hay texto libre, solo se eligen genes de la lista.
 // Componente controlado: `valor` es la lista de símbolos elegidos y `onChange` recibe la lista nueva.
+// `excluir`: símbolos que la búsqueda no ofrece (por ejemplo, los que ya vienen por otro lado).
 //
-//   <SelectorGenes etiqueta="Genes manuales" valor={genes} onChange={setGenes} />
+//   <SelectorGenes etiqueta="Genes manuales" valor={genes} onChange={setGenes} excluir={['GLA']} />
 const MINIMO_LETRAS = 2 // hay genes de 2 caracteres (F8)
 const ESPERA_MS = 300
 const MENSAJE_ERROR = 'No pudimos consultar los genes. Intentá de nuevo en unos minutos.'
 
-export default function SelectorGenes({ etiqueta = 'Genes', valor = [], onChange, ayuda, error, disabled = false }) {
+export default function SelectorGenes({ etiqueta = 'Genes', valor = [], onChange, ayuda, error, disabled = false, excluir = [] }) {
   const id = useId()
   const listaId = `${id}-lista`
   const avisoId = `${id}-aviso`
@@ -26,7 +27,8 @@ export default function SelectorGenes({ etiqueta = 'Genes', valor = [], onChange
 
   const buscable = texto.trim()
   const elegidos = new Set(valor.map((g) => g.toUpperCase()))
-  const opciones = resultados.filter((g) => !elegidos.has(g.toUpperCase()))
+  const excluidos = new Set(excluir.map((g) => g.toUpperCase()))
+  const opciones = resultados.filter((g) => !elegidos.has(g.toUpperCase()) && !excluidos.has(g.toUpperCase()))
 
   // Debounce: consulta cuando se deja de escribir; una respuesta vieja no pisa a una nueva.
   useEffect(() => {
@@ -147,7 +149,8 @@ export default function SelectorGenes({ etiqueta = 'Genes', valor = [], onChange
             {estado === 'buscando' && <p className="selector-sintomas__mensaje">Buscando…</p>}
             {estado === 'listo' && opciones.length === 0 && (
               <p className="selector-sintomas__mensaje">
-                {resultados.length > 0 ? 'Los resultados de esta búsqueda ya están elegidos' : 'No encontramos genes con ese símbolo'}
+                {resultados.length > 0 ? 'Los resultados de esta búsqueda ya están incluidos o no se pueden agregar a mano'
+                  : 'No encontramos genes con ese símbolo'}
               </p>
             )}
             {estado === 'listo' && opciones.length > 0 && (

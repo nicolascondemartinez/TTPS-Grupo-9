@@ -6,6 +6,7 @@ import Chip from '../../components/Chip.jsx'
 import EncabezadoPagina from '../../components/EncabezadoPagina.jsx'
 import { useNotificar } from '../../components/Notificaciones.jsx'
 import SelectorGenes from '../../components/SelectorGenes.jsx'
+import SelectorHallazgos from '../../components/SelectorHallazgos.jsx'
 import Tarjeta from '../../components/Tarjeta.jsx'
 import { ESTADOS_ESTUDIO } from '../../constants/estados.js'
 import { mensajeDeError } from '../acceso/errores.js'
@@ -17,7 +18,9 @@ const fecha = (iso) => (iso ? new Date(iso).toLocaleDateString('es-AR') : null)
 
 // Médico tratante: re-análisis de un estudio Finalizado (escenario "Solicitar el re-análisis de un estudio").
 // Se analizan otros genes del mismo exoma, sin nueva extracción. El médico elige patologías que no se analizaron,
-// genes manuales y, si nunca se pidieron, los hallazgos secundarios; los genes ya analizados no se vuelven a pedir.
+// genes manuales y genes de la lista de hallazgos secundarios; los genes ya analizados no se vuelven a pedir. Las
+// mismas reglas que el alta: el buscador manual no ofrece los de hallazgos secundarios, los que trae una patología
+// nueva ni los ya analizados, y si una patología nueva trae un gen elegido a mano o en hallazgos, se quita de ahí.
 // Al confirmar, el estudio pasa a En análisis por bioinformática. Por ahora no se cobra ni se muestra monto.
 export default function Reanalisis() {
   const { id } = useParams()
@@ -26,8 +29,10 @@ export default function Reanalisis() {
   const [estudio, setEstudio] = useState(null)
   const [patologias, setPatologias] = useState([])
   const [patologiaIds, setPatologiaIds] = useState([])
-  const [hallazgos, setHallazgos] = useState(false)
+  const [hallazgos, setHallazgos] = useState([])
+  const [listaHallazgos, setListaHallazgos] = useState({ genes: null, error: '' })
   const [manuales, setManuales] = useState([])
+  const [quitados, setQuitados] = useState('')
   const [pompeUrgente, setPompeUrgente] = useState(false)
   const [verAnalizados, setVerAnalizados] = useState(false)
   const [genes, setGenes] = useState({ estado: 'vacio' }) // vacio | cargando | listo | error
@@ -39,25 +44,40 @@ export default function Reanalisis() {
     Promise.all([api.get(`/estudios/${id}/reanalisis`), api.get('/patologias')])
       .then(([e, q]) => { setEstudio(e); setPatologias(q.patologias) })
       .catch((e) => setErrorGeneral(mensajeDeError(e)))
+    api.get('/genes/hallazgos-secundarios')
+      .then((d) => setListaHallazgos({ genes: d.genes, error: '' }))
+      .catch((e) => setListaHallazgos({ genes: null, error: mensajeDeError(e) }))
   }, [id])
 
   useEffect(() => { setPompeUrgente(false) }, [patologiaIds])
 
   // Vista previa: genes nuevos, los ya analizados que no se vuelven a pedir y la regla del Pompe urgente.
-  const algoElegido = patologiaIds.length > 0 || hallazgos || manuales.length > 0
+  const algoElegido = patologiaIds.length > 0 || hallazgos.length > 0 || manuales.length > 0
   useEffect(() => {
     if (!estudio?.puede_pedir_reanalisis || !algoElegido) { setGenes({ estado: 'vacio' }); return undefined }
     let vigente = true
     setGenes((g) => ({ ...g, estado: 'cargando' }))
     const consulta = new URLSearchParams()
     if (patologiaIds.length) consulta.set('patologias', patologiaIds.join(','))
-    if (hallazgos) consulta.set('hallazgos', 'true')
+    if (hallazgos.length) consulta.set('hallazgos', hallazgos.join(','))
     if (manuales.length) consulta.set('manuales', manuales.join(','))
     api.get(`/estudios/${id}/reanalisis/genes?${consulta}`)
       .then((d) => vigente && setGenes({ estado: 'listo', ...d }))
       .catch((e) => vigente && setGenes({ estado: 'error', mensaje: mensajeDeError(e) }))
     return () => { vigente = false }
   }, [id, estudio, algoElegido, patologiaIds, hallazgos, manuales])
+
+  // Un gen que ya trae una patología nueva no queda también como manual o de hallazgos: se quita de ahí y se avisa.
+  useEffect(() => {
+    if (genes.estado !== 'listo') return
+    const porPatologia = genesDePatologias(genes.patologias)
+    const repetidos = [...manuales, ...hallazgos].filter((g) => porPatologia[g.toUpperCase()])
+    if (!repetidos.length) return
+    setManuales((lista) => lista.filter((g) => !porPatologia[g.toUpperCase()]))
+    setHallazgos((lista) => lista.filter((g) => !porPatologia[g.toUpperCase()]))
+    setQuitados(repetidos.map((g) => `${g} ya lo incluye ${porPatologia[g.toUpperCase()]}`).join('. ')
+      + ': se quitó de tu selección.')
+  }, [genes]) // solo cuando llega una vista previa nueva: la selección que se lee es la que se mandó en esa consulta
 
   function alternarPatologia(pid) {
     setPatologiaIds((ids) => (ids.includes(pid) ? ids.filter((x) => x !== pid) : [...ids, pid]))
@@ -68,7 +88,7 @@ export default function Reanalisis() {
     setErrores({})
     setErrorGeneral('')
     if (!algoElegido) {
-      setErrores({ patologia_ids: 'Elegí una patología nueva, agregá genes o pedí los hallazgos secundarios.' })
+      setErrores({ patologia_ids: 'Elegí una patología nueva, agregá genes o elegí genes de hallazgos secundarios.' })
       return
     }
     setEnviando(true)
@@ -105,6 +125,12 @@ export default function Reanalisis() {
 
   const analizadas = new Set(estudio.patologias_analizadas.map((p) => p.id))
   const listo = genes.estado === 'listo' || (genes.estado === 'cargando' && genes.genes)
+  const porPatologia = listo ? genesDePatologias(genes.patologias) : {}
+  const bloqueados = {
+    ...Object.fromEntries(Object.entries(porPatologia).map(([g, nombre]) => [g, `incluido por ${nombre}`])),
+    ...Object.fromEntries(estudio.genes_analizados.map((g) => [g.toUpperCase(), 'ya analizado'])),
+  }
+  const noManuales = [...(listaHallazgos.genes ?? []), ...Object.keys(porPatologia), ...estudio.genes_analizados]
   const estado = ESTADOS_ESTUDIO[estudio.estado] ?? { texto: estudio.estado, tipo: 'neutro' }
   const { paciente } = estudio
 
@@ -167,20 +193,17 @@ export default function Reanalisis() {
 
               <div className="alta-estudio__seccion">
                 <SelectorGenes etiqueta="Agregar genes manualmente" valor={manuales} error={errores.genes_manuales}
-                  ayuda="Solo se pueden elegir genes que existen en bioinformática."
-                  onChange={(lista) => { setManuales(lista); setErrores((x) => ({ ...x, genes_manuales: undefined, patologia_ids: undefined })) }} />
+                  excluir={noManuales}
+                  onChange={(lista) => { setManuales(lista); setQuitados(''); setErrores((x) => ({ ...x, genes_manuales: undefined, patologia_ids: undefined })) }} />
               </div>
 
-              {!estudio.hallazgos_ya_pedidos && (
-                <div className="alta-estudio__seccion">
-                  <label className="alta-paciente__opcion alta-paciente__opcion--chica alta-estudio__check">
-                    <input type="checkbox" checked={hallazgos}
-                      onChange={(e) => { setHallazgos(e.target.checked); setErrores((x) => ({ ...x, patologia_ids: undefined })) }} />
-                    <span>Evaluar hallazgos secundarios</span>
-                  </label>
-                  {errores.hallazgos_secundarios && <span className="campo-grupo__error">{errores.hallazgos_secundarios}</span>}
-                </div>
-              )}
+              <div className="alta-estudio__seccion">
+                <SelectorHallazgos genes={listaHallazgos.genes} valor={hallazgos} bloqueados={bloqueados}
+                  error={errores.hallazgos_secundarios} errorCarga={listaHallazgos.error}
+                  onChange={(lista) => { setHallazgos(lista); setQuitados(''); setErrores((x) => ({ ...x, hallazgos_secundarios: undefined, patologia_ids: undefined })) }} />
+              </div>
+
+              {quitados && <p role="status" className="pacientes__suave alta-estudio__nota">{quitados}</p>}
             </Tarjeta>
 
             <Tarjeta titulo="Genes del re-análisis">
@@ -236,4 +259,10 @@ export default function Reanalisis() {
       </form>
     </>
   )
+}
+
+
+// { SÍMBOLO: nombre de la patología } de los genes que traen las patologías elegidas.
+function genesDePatologias(patologias = []) {
+  return Object.fromEntries(patologias.flatMap((p) => p.genes.map((g) => [g.toUpperCase(), p.nombre])))
 }

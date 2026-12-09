@@ -30,12 +30,21 @@ def buscar_genes():
     return {"genes": get_bioinformatica().buscar_genes(prefijo) if prefijo else []}
 
 
+@bp.get("/genes/hallazgos-secundarios")
+@require_permission("estudio_crear")
+def genes_hallazgos_secundarios():
+    """La lista de genes de hallazgos secundarios de bioinformática, para que el médico elija cuáles analizar (en el
+    alta y en el re-análisis). 503 si bioinformática no responde."""
+    return {"genes": get_bioinformatica().genes_hallazgos_secundarios()}
+
+
 @bp.get("/estudios/genes")
 @require_permission("estudio_crear")
 def genes():
-    """?patologias=<id>,<id>[&paciente=<id>][&hallazgos=true][&manuales=GEN,GEN]: los genes por origen, el total sin
-    repetidos y el monto estimado, para mostrarlos antes de confirmar; con el paciente, la regla del Pompe urgente.
-    400 si un gen manual no existe en bioinformática; 503 si bioinformática no responde."""
+    """?patologias=<id>,<id>[&paciente=<id>][&hallazgos=GEN,GEN][&manuales=GEN,GEN]: los genes por origen, el total
+    sin repetidos y el monto estimado, para mostrarlos antes de confirmar; con el paciente, la regla del Pompe urgente.
+    400 si un gen de hallazgos no está en su lista o un gen manual no existe o es de hallazgos secundarios; 503 si
+    bioinformática no responde."""
     pedidos, regla = alta_service.vista_previa(get_db(), validar_consulta_de_genes(request.args), g.usuario)
     return genes_view(pedidos, regla)
 
@@ -43,7 +52,8 @@ def genes():
 @bp.post("/estudios")
 @require_permission("estudio_crear")
 def alta():
-    """Alta del estudio en estado Creado. Errores: 400 por campo (también un gen manual que no existe), 404
+    """Alta del estudio en estado Creado. Errores: 400 por campo (también un gen de hallazgos que no está en su lista
+    o un gen manual que no existe o es de hallazgos secundarios), 404
     PACIENTE_NO_ENCONTRADO o PATOLOGIA_NO_ENCONTRADA, 409 ESTUDIO_EN_CURSO, SIN_GENES o SIN_PERFIL_MEDICO,
     503 si bioinformática no responde."""
     db = get_db()
@@ -55,20 +65,20 @@ def alta():
 @bp.get("/estudios/<estudio_id>/reanalisis")
 @require_permission("estudio_reanalizar")
 def reanalisis_contexto(estudio_id):
-    """Lo ya analizado en el estudio (análisis, patologías, genes, hallazgos) y si se puede pedir el re-análisis
+    """Lo ya analizado en el estudio (análisis, patologías y genes) y si se puede pedir el re-análisis
     (solo Finalizado). 404 ESTUDIO_NO_ENCONTRADO si no existe o el médico no ve al paciente; 403
     PACIENTE_DE_OTRO_MEDICO si lo ve solo como médico autorizado."""
     db = get_db()
     estudio = reanalisis_service.obtener_estudio_a_cargo(db, estudio_id, g.usuario)
     return reanalisis_contexto_view(
         estudio, db.get(Paciente, estudio.paciente_id), reanalisis_service.patologias_analizadas(estudio),
-        reanalisis_service.genes_analizados(estudio), reanalisis_service.hallazgos_ya_pedidos(estudio))
+        reanalisis_service.genes_analizados(estudio))
 
 
 @bp.get("/estudios/<estudio_id>/reanalisis/genes")
 @require_permission("estudio_reanalizar")
 def reanalisis_genes(estudio_id):
-    """?patologias=<id>,<id>&hallazgos=true&manuales=GEN,GEN (todo opcional): los genes nuevos, los ya analizados
+    """?patologias=<id>,<id>&hallazgos=GEN,GEN&manuales=GEN,GEN (todo opcional): los genes nuevos, los ya analizados
     que no se vuelven a pedir y la regla del Pompe urgente. 400 por una patología ya analizada o un gen que no existe;
     409 ESTADO_INVALIDO si el estudio no está Finalizado; 503 si bioinformática no responde."""
     pedido = reanalisis_service.vista_previa(get_db(), estudio_id, validar_consulta_de_reanalisis(request.args),
