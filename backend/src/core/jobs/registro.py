@@ -20,6 +20,7 @@ from src.core.common.errors import ApiError
 from src.core.database import nueva_sesion
 from src.core.jobs.recordatorios import enviar_recordatorios
 from src.core.logistica.service import generar_ordenes_del_dia
+from src.core.logistica.lotes import sincronizar_retiros_fedex_vencidos
 from src.core.models import JobRun, OrdenDelDia
 from src.core.pagos.cobertura import sincronizar_pendientes
 from src.core.turnos.calendario import es_dia_habil, feriados_entre
@@ -65,6 +66,9 @@ def _orden_del_dia(session, mail, hoy):
 def _obras_sociales(session, mail, hoy):
     # sin usuario: lo hace el sistema (en el historial del estudio queda como "sistema")
     return sincronizar_pendientes(session, None, get_obras_sociales(), mail)
+def _retiros_fedex(session, mail, hoy):
+    actualizados = sincronizar_retiros_fedex_vencidos(session)
+    return {"retirados": actualizados}
 
 
 TAREAS: dict[str, Tarea] = {t.nombre: t for t in [
@@ -81,6 +85,9 @@ TAREAS: dict[str, Tarea] = {t.nombre: t for t in [
     Tarea("sincronizar_obras_sociales", "Respuestas de las obras sociales",
           "Revisa si las obras sociales ya respondieron las solicitudes de autorización pendientes.",
           "Cada 30 minutos", _obras_sociales, intervalo={"minutes": 30}),
+    Tarea("sincronizar_fedex", "Retiros programados de FedEx",
+          "Consulta FedEx para los lotes cuya hora de retiro ya pasó y los pasa a En viaje a Corea.",
+          "Cada 20 minutos", _retiros_fedex, intervalo={"minutes": 20}),
 ]}
 
 

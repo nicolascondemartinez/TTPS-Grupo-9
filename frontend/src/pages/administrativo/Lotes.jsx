@@ -40,8 +40,8 @@ export default function Lotes() {
   const [lugarRetiro, setLugarRetiro] = useState('Laboratorio Central, La Plata, Buenos Aires')
   const [procesando, setProcesando] = useState(false)
 
-  const cargar = useCallback(async () => {
-    setEstadoCarga('cargando')
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setEstadoCarga('cargando')
     setError('')
     try {
       const data = await api.get('/lotes')
@@ -50,13 +50,26 @@ export default function Lotes() {
       setTamanoLote(data.tamano_lote)
       setEstadoCarga('listo')
     } catch (e) {
-      setError(mensajeDeError(e))
-      setEstadoCarga('error')
+      if (!silencioso) {
+        setError(mensajeDeError(e))
+        setEstadoCarga('error')
+      }
     }
   }, [])
 
   useEffect(() => {
     cargar()
+    const intervalo = setInterval(() => cargar(true), 15000)
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') cargar(true)
+    }
+    window.addEventListener('focus', alVolver)
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      clearInterval(intervalo)
+      window.removeEventListener('focus', alVolver)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
   }, [cargar])
 
   const descargar = async (ruta, nombre) => {
@@ -68,6 +81,7 @@ export default function Lotes() {
   }
 
   const confirmarProgramacion = async () => {
+    if (procesando) return
     if (!fechaRetiro || !horaRetiro) {
       notificar('Completá fecha y hora para programar el retiro', 'error')
       return
@@ -212,9 +226,10 @@ export default function Lotes() {
       <ModalConfirmacion
         abierto={loteAProgramar !== null}
         titulo="Programar retiro con FedEx"
-        textoConfirmar="Programar retiro"
+        textoConfirmar={procesando ? 'Cargando…' : 'Programar retiro'}
+        deshabilitado={procesando}
         onConfirmar={confirmarProgramacion}
-        onCancelar={() => setLoteAProgramar(null)}
+        onCancelar={() => !procesando && setLoteAProgramar(null)}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
           <Campo

@@ -3,6 +3,7 @@ import csv
 import io
 import os
 import uuid
+import logging
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -25,6 +26,7 @@ from src.core.turnos.calendario import (
 from src.core.avisos import service as avisos_service
 from src.core.avisos.mail_service import MailSender
 
+logger = logging.getLogger(__name__)
 TAMANO_LOTE = 10
 DIRECCION_CENTRAL_DEFECTO = "Laboratorio Central, La Plata, Buenos Aires"
 
@@ -199,9 +201,43 @@ def sincronizar_retiro_fedex(
 
     return lote, estado_fedex
 
+def sincronizar_retiros_fedex_vencidos(session: Session, fedex: FedEx | None = None) -> int:
+    """Consulta FedEx solo para lotes cuya hora de retiro programada ya pasó. Devuelve cuántos pasaron a En viaje."""
+    ahora = datetime.now(timezone.utc)
+    vencidos = list(
+        session.scalars(
+            select(Lote)
+            .options(selectinload(Lote.estudios))
+            .where(
+                Lote.estado == EstadoLote.esperando_retiro,
+                Lote.fedex_url_seguimiento.is_not(None),
+                Lote.retiro_programado_at.is_not(None),
+                Lote.retiro_programado_at <= ahora,
+            )
+        )
+    )
+    if not vencidos:
+        return 0
+
+    fedex = fedex or get_fedex()
+    actualizados = 0
+    for lote in vencidos:
+        try:
+            estado_fedex = fedex.consultar_estado(lote.fedex_url_seguimiento, lote.retiro_programado_at)
+        except Exception:
+            logger.warning("No se pudo consultar FedEx para el lote %s", lote.id, exc_info=True)
+            continue
+        if estado_fedex == "RETIRADO":
+            _marcar_lote_en_viaje(session, lote)
+            actualizados += 1
+
+    if actualizados:
+        session.commit()
+    return actualizados
 
 def listar_lotes(session: Session) -> dict:
     """Devuelve todos los lotes ordenados del más reciente al más antiguo, y las muestras esperando armado"""
+    sincronizar_retiros_fedex_vencidos(session)
     lotes = list(
         session.scalars(
             select(Lote)
