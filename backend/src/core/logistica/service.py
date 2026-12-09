@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from src.adapters.recorridos import CentroParaOrdenar, Recorridos, get_recorridos
 from src.core.common.errors import ApiError
-from src.core.enums import EstadoEstudio, EstadoTurno
+from src.core.enums import EstadoEstudio, EstadoTurno, TipoAviso
 from src.core.estudios.service import cambiar_estado_estudio
 from src.core.logistica.lotes import intentar_armar_lotes
 from src.core.models import (
@@ -24,8 +24,24 @@ from src.core.models import (
     Turno,
     Usuario,
 )
+from src.core.avisos import service as avisos_service
+from src.core.avisos.mail_service import MailSender
 
 ZONA_AR = timezone(timedelta(hours=-3))
+LABORATORIO_CENTRAL = {
+    "id": "laboratorio-central",
+    "nombre": "Laboratorio Central",
+    "direccion": "Laboratorio Central, La Plata, Buenos Aires",
+    "latitud": -34.921450,
+    "longitud": -57.954530,
+}
+ESTADOS_LLEGADA_CENTRAL = {
+    EstadoEstudio.esperando_armado_lote,
+    EstadoEstudio.en_viaje_a_corea,
+    EstadoEstudio.en_analisis_bioinformatica,
+    EstadoEstudio.en_analisis_de_un_bioinformatico,
+    EstadoEstudio.finalizado,
+}
 
 def es_dia_habil(session: Session, fecha: date) -> bool:
     """Devuelve True si la fecha es de lunes a viernes y no está registrada como feriado."""
@@ -33,6 +49,7 @@ def es_dia_habil(session: Session, fecha: date) -> bool:
     if fecha.weekday() >= 5:  # 5 = sábado, 6 = domingo
         return False
     return session.scalar(select(Feriado.fecha).where(Feriado.fecha == fecha)) is None
+    
 
 def _estudios_pendientes_con_centro(session: Session) -> list[tuple[Estudio, CentroExtraccion]]:
     """Obtiene los estudios listos para retirar aún sin parada asignada junto al centro de su turno asistido."""
@@ -67,6 +84,7 @@ def _estudios_pendientes_con_centro(session: Session) -> list[tuple[Estudio, Cen
 def generar_ordenes_del_dia( session: Session,
     fecha: date | None = None,
     adapter: Recorridos | None = None,
+    mail: MailSender | None = None,
 ) -> list[OrdenDelDia]:
     """Agrupa por provincia los estudios listos para retirar en un día hábil y crea la orden del día optimizada."""
 
@@ -111,12 +129,22 @@ def generar_ordenes_del_dia( session: Session,
             for c, _ in centros_dict.values()
         ]
         recorrido = adapter.optimizar(para_ordenar)
+        paradas_ordenadas = list(recorrido.paradas)
+        if len(paradas_ordenadas) >= 2:
+            def _dist_al_central(c):
+                return (
+                    (c.latitud - LABORATORIO_CENTRAL["latitud"]) ** 2
+                    + (c.longitud - LABORATORIO_CENTRAL["longitud"]) ** 2
+                )
+
+            if _dist_al_central(paradas_ordenadas[0]) < _dist_al_central(paradas_ordenadas[-1]):
+                paradas_ordenadas.reverse()
 
         orden = OrdenDelDia(fecha=fecha, transportista_id=transportista.usuario_id)
         session.add(orden)
         session.flush()
 
-        for pos, centro_ordenado in enumerate(recorrido.paradas, start=1):
+        for pos, centro_ordenado in enumerate(paradas_ordenadas, start=1):
             parada = OrdenParada(orden_id=orden.id, centro_id=centro_ordenado.id, posicion=pos)
             session.add(parada)
             session.flush()
@@ -125,6 +153,17 @@ def generar_ordenes_del_dia( session: Session,
             for estudio in estudios_centro:
                 session.add(ParadaEstudio(parada_id=parada.id, estudio_id=estudio.id))
 
+        usuario_transportista = session.get(Usuario, transportista.usuario_id)
+        if usuario_transportista is not None:
+            provincia = session.get(Provincia, provincia_id)
+            nombre_prov = provincia.nombre if provincia else "tu provincia"
+            total_muestras = sum(len(estudios_c) for _, estudios_c in centros_dict.values())
+            avisos_service.notificar( session, usuario_transportista, TipoAviso.orden_del_dia_asignada,
+                f"Nueva orden del día asignada ({fecha.strftime('%d/%m/%Y')})",
+                ( f"Se generó tu recorrido para {nombre_prov}: "
+                    f"{len(recorrido.paradas)} parada(s) y {total_muestras} muestra(s) para retirar."),
+                mail=mail,
+            )
         ordenes_creadas.append(orden)
 
     session.commit()
@@ -159,7 +198,15 @@ def obtener_orden_del_dia_actual( session: Session, transportista_id: uuid.UUID,
             "cantidad_muestras": cantidad,
             "centro": centro,
         })
-    return {"orden": orden, "paradas": paradas_detalle, "transportista": _datos_mapa_de_orden(session, orden)["transportista"]}
+    return {
+        "orden": orden,
+        "paradas": paradas_detalle,
+        "transportista": _datos_mapa_de_orden(session, orden)["transportista"],
+        "destino_central": {
+            **LABORATORIO_CENTRAL,
+            "llegado": orden.llegada_central_at is not None,
+        },
+    }
 
 def marcar_parada_recogida( session: Session, transportista_id: uuid.UUID, parada_id: uuid.UUID) -> OrdenParada:
     """Registra el retiro de una parada en orden y pasa sus estudios a estado en_camino_laboratorio_central."""
@@ -245,8 +292,7 @@ def registrar_llegada_laboratorio_central(session: Session, transportista_id: uu
     return orden
 
 def _datos_mapa_de_orden(session: Session, orden: OrdenDelDia) -> dict:
-    """Arma la posición simulada del transportista y la lista de paradas de la orden dle dia"""
-
+    """Arma la posición simulada del transportista y la lista de paradas terminando en el Laboratorio Central."""
     transportista = session.scalar(
         select(Transportista)
         .options(selectinload(Transportista.usuario), selectinload(Transportista.provincia))
@@ -255,45 +301,73 @@ def _datos_mapa_de_orden(session: Session, orden: OrdenDelDia) -> dict:
     paradas_con_centro = [(p, session.get(CentroExtraccion, p.centro_id)) for p in orden.paradas]
     recogidas = [(p, c) for p, c in paradas_con_centro if p.recogida_at is not None]
     pendientes = [(p, c) for p, c in paradas_con_centro if p.recogida_at is None]
+
     posicion_gps = None
-    if recogidas:
+    if orden.llegada_central_at is not None:
+        #ta entregó y el camión está en el Laboratorio Central
+        lat = LABORATORIO_CENTRAL["latitud"]
+        lon = LABORATORIO_CENTRAL["longitud"]
+    elif recogidas:
         _, ultimo_centro = recogidas[-1]
         if pendientes:
+            #Está en camino a la próxima parada de recolección
             _, siguiente_centro = pendientes[0]
             lat = (float(ultimo_centro.latitud) + float(siguiente_centro.latitud)) / 2
             lon = (float(ultimo_centro.longitud) + float(siguiente_centro.longitud)) / 2
         else:
-            lat = float(ultimo_centro.latitud)
-            lon = float(ultimo_centro.longitud)
+            #Ya pasó por todas las paradas y está en camino al laboratorio central
+            lat = (float(ultimo_centro.latitud) + LABORATORIO_CENTRAL["latitud"]) / 2
+            lon = (float(ultimo_centro.longitud) + LABORATORIO_CENTRAL["longitud"]) / 2
+    else:
+        lat = lon = None
+
+    if lat is not None and transportista is not None:
         posicion_gps = {
             "nombre": f"{transportista.usuario.nombre} {transportista.usuario.apellido}",
             "provincia": transportista.provincia.nombre,
             "latitud": lat,
             "longitud": lon,
         }
+    paradas_mapa = [
+        {
+            "id": str(c.id),
+            "posicion": p.posicion,
+            "nombre": c.nombre,
+            "direccion": c.direccion,
+            "latitud": float(c.latitud),
+            "longitud": float(c.longitud),
+            "recogido": p.recogida_at is not None,
+            "es_central": False,
+        }
+        for p, c in paradas_con_centro
+    ]
+    #última parada del recorrido, el laboratorio central
+    paradas_mapa.append({
+        "id": LABORATORIO_CENTRAL["id"],
+        "posicion": len(paradas_mapa) + 1,
+        "nombre": LABORATORIO_CENTRAL["nombre"],
+        "direccion": LABORATORIO_CENTRAL["direccion"],
+        "latitud": LABORATORIO_CENTRAL["latitud"],
+        "longitud": LABORATORIO_CENTRAL["longitud"],
+        "recogido": orden.llegada_central_at is not None,
+        "es_central": True,
+    })
+
     return {
         "transportista": posicion_gps,
-        "paradas": [
-            {
-                "id": c.id,
-                "posicion": p.posicion,
-                "nombre": c.nombre,
-                "direccion": c.direccion,
-                "latitud": float(c.latitud),
-                "longitud": float(c.longitud),
-                "recogido": p.recogida_at is not None,
-            }
-            for p, c in paradas_con_centro
-        ],
+        "paradas": paradas_mapa,
     }
+
 def obtener_ubicacion_muestra(session: Session, estudio_id: uuid.UUID) -> dict:
-    """Calcula la ubicación GPS simulada del transportista y el estado del recorrido para un estudio en tránsito."""
-    
+    """Devuelve la ubicación GPS simulada, el recorrido hasta el Laboratorio Central y si ya llegó."""
     estudio = session.get(Estudio, estudio_id)
     if estudio is None:
         raise ApiError(404, "ESTUDIO_NO_ENCONTRADO", "El estudio no existe")
-    if estudio.estado != EstadoEstudio.en_camino_laboratorio_central:
-        raise ApiError(409, "ESTUDIO_NO_EN_TRANSITO", "El estudio no se encuentra en camino al laboratorio central")
+
+    estados_validos = {EstadoEstudio.en_camino_laboratorio_central, *ESTADOS_LLEGADA_CENTRAL}
+    if estudio.estado not in estados_validos:
+        raise ApiError(409, "ESTUDIO_NO_EN_TRANSITO", "El estudio todavía no fue recogido por el transportista")
+
     parada_estudio = session.scalar(
         select(ParadaEstudio)
         .join(OrdenParada, OrdenParada.id == ParadaEstudio.parada_id)
@@ -303,6 +377,7 @@ def obtener_ubicacion_muestra(session: Session, estudio_id: uuid.UUID) -> dict:
     )
     if parada_estudio is None:
         raise ApiError(404, "ORDEN_NO_ENCONTRADA", "No se encontró una orden del día asociada al estudio")
+
     parada_actual = session.get(OrdenParada, parada_estudio.parada_id)
     orden = session.scalar(
         select(OrdenDelDia)
@@ -310,8 +385,11 @@ def obtener_ubicacion_muestra(session: Session, estudio_id: uuid.UUID) -> dict:
         .where(OrdenDelDia.id == parada_actual.orden_id)
     )
     mapa = _datos_mapa_de_orden(session, orden)
+    llego = orden.llegada_central_at is not None or estudio.estado in ESTADOS_LLEGADA_CENTRAL
     return {
         "estudio_id": estudio.id,
+        "llego_al_laboratorio_central": llego,
+        "llegada_central_at": orden.llegada_central_at,
         "transportista": mapa["transportista"],
         "paradas": mapa["paradas"],
     }

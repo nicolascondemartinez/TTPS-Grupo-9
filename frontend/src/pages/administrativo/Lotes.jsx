@@ -95,7 +95,7 @@ export default function Lotes() {
       if (actualizado.estado === 'en_viaje_a_corea') {
         notificar('FedEx confirmó el retiro: el lote y sus estudios pasaron a En viaje a Corea')
       } else {
-        notificar('FedEx informa que el retiro sigue PROGRAMADO (aún no alcanzó la fecha)', 'info')
+        notificar('FedEx informa que el lote sigue en estado PROGRAMADO (aún no alcanzó la fecha de retiro)', 'info')
       }
       await cargar()
     } catch (e) {
@@ -132,7 +132,7 @@ export default function Lotes() {
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {l.tiene_csv && (
             <Boton variante="ghost" onClick={() => descargar(`/lotes/${l.id}/csv`, `lote-${l.id.slice(0, 8)}.csv`)}>
-              CSV
+              Descargar CSV
             </Boton>
           )}
           {l.tiene_autorizacion_pdf && (
@@ -140,7 +140,7 @@ export default function Lotes() {
               variante="ghost"
               onClick={() => descargar(`/lotes/${l.id}/autorizacion.pdf`, `autorizacion-${l.id.slice(0, 8)}.pdf`)}
             >
-              PDF
+              Descargar PDF
             </Boton>
           )}
         </div>
@@ -149,7 +149,10 @@ export default function Lotes() {
     {
       clave: 'retiro_programado_at',
       titulo: 'Retiro FedEx',
-      render: (l) => formatearFechaHora(l.retiro_programado_at),
+      render: (l) =>
+        l.retiro_programado_at
+          ? formatearFechaHora(l.retiro_programado_at)
+          : <span style={{ color: 'var(--texto-suave)' }}>Sin programar</span>,
     },
     {
       clave: 'acciones',
@@ -185,7 +188,12 @@ export default function Lotes() {
       <div style={{ marginBottom: '20px' }}>
         <Tarjeta
           titulo="Muestras en laboratorio central"
-          subtitulo={`Actualmente hay ${esperando} de ${tamanoLote} muestras esperando armado automático de lote (un Pompe urgente arma lote de inmediato).`}
+          subtitulo={
+            <>Actualmente hay {esperando} de {tamanoLote} muestras esperando el armado automático de un lote.
+              <br />
+              (Un caso de Pompe urgente arma el lote de inmediato.)
+            </>
+          }
           filo
         />
       </div>

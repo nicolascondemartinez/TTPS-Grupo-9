@@ -97,6 +97,7 @@ class TipoAviso(str, Enum):
     resultado_disponible = "resultado_disponible"
     cupon_asignado = "cupon_asignado"  # el médico le asignó un cupón de descuento al paciente
     medico_autorizado = "medico_autorizado"  # un paciente autorizó al médico a ver su historia clínica
+    orden_del_dia_asignada = "orden_del_dia_asignada"
 
 
 class AlcanceSesion(str, Enum):

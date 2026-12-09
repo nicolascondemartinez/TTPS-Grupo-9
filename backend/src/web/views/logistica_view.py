@@ -27,6 +27,7 @@ def orden_del_dia_view(data: dict | None) -> dict:
             "id": str(orden.id),
             "fecha": orden.fecha.isoformat(),
             "llegada_central_at": orden.llegada_central_at.isoformat() if orden.llegada_central_at else None,
+            "destino_central": data.get("destino_central"),
             "paradas": [
                 {
                     "id": str(p["id"]),
@@ -68,11 +69,12 @@ def orden_entregada_view(orden: OrdenDelDia) -> dict:
         }
     }
 
-
 def ubicacion_muestra_view(data: dict) -> dict:
-    """Devuelve la ubicación simulada del transportista y las paradas del recorrido para <Mapa />."""
+    """Devuelve la ubicación simulada del transportista, las paradas (incluyendo el Lab Central) y si ya llegó."""
     return {
         "estudio_id": str(data["estudio_id"]),
+        "llego_al_laboratorio_central": data["llego_al_laboratorio_central"],
+        "llegada_central_at": data["llegada_central_at"].isoformat() if data["llegada_central_at"] else None,
         "transportista": data["transportista"],
         "paradas": [
             {
@@ -83,6 +85,7 @@ def ubicacion_muestra_view(data: dict) -> dict:
                 "latitud": p["latitud"],
                 "longitud": p["longitud"],
                 "recogido": p["recogido"],
+                "es_central": p.get("es_central", False),
             }
             for p in data["paradas"]
         ],

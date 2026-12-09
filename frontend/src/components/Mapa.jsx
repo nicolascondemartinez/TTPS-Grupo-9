@@ -12,7 +12,7 @@ function crearIconoPin(variante = '', contenido = '') {
     popupAnchor: [0, -16],
   })
 }
-function AjustarVista({ puntos }) {
+function AjustarVista({ puntos, clave }) {
   const map = useMap()
   useEffect(() => {
     if (puntos.length === 1) {
@@ -20,7 +20,7 @@ function AjustarVista({ puntos }) {
     } else if (puntos.length > 1) {
       map.fitBounds(puntos, { padding: [36, 36] })
     }
-  }, [map, puntos])
+  }, [map, clave])
   return null
 }
 
@@ -31,7 +31,7 @@ export default function Mapa({
   transportista = null,
   recorrido = [],
   altura = 380,
-}) {// 1) Juntamos todas las coordenadas para centrar el mapa automáticamente
+}) {//se juntan todas las coordenadas para centrar el mapa automáticamente
   const puntos = [
     ...centros.map((c) => [Number(c.latitud), Number(c.longitud)]),
     ...recorrido.map((p) => [Number(p.latitud), Number(p.longitud)]),
@@ -39,7 +39,8 @@ export default function Mapa({
       ? [[Number(transportista.latitud), Number(transportista.longitud)]]
       : []),
   ]
-  // 2) Elegimos la clase CSS del pin según el estado del centro
+  const clavePuntos = puntos.map(([lat, lon]) => `${lat},${lon}`).join('|')
+  //se toma la clase CSS del pin según el estado del centro
   function iconoDeCentro(centro) {
     if (centro.id === centroSeleccionadoId) return crearIconoPin('mapa-pin--seleccionado')
     if (centro.recogido) return crearIconoPin('mapa-pin--recogido', '✓')
@@ -52,7 +53,7 @@ export default function Mapa({
           attribution="&copy; OpenStreetMap"
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <AjustarVista puntos={puntos} />
+        <AjustarVista puntos={puntos} clave={clavePuntos} />
         {/* Marcadores de centros de extracción */}
         {centros.map((centro) => (
           <Marker

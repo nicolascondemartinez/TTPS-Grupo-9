@@ -66,7 +66,7 @@ def generar_ordenes():
         except ValueError:
             raise validation_error([{"campo": "fecha", "problema": "debe tener formato YYYY-MM-DD"}])
 
-    ordenes = logistica_service.generar_ordenes_del_dia(get_db(), fecha=fecha)
+    ordenes = logistica_service.generar_ordenes_del_dia(get_db(), fecha=fecha, mail=get_mail_sender())
     return orden_generada_view(ordenes), 201
 
 

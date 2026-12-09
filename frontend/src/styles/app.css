@@ -138,6 +138,8 @@ select.campo { appearance: auto; }
 .tabla tbody tr.tabla__fila--clic:hover { background: #faf8fe; }
 .tabla tbody tr[aria-selected="true"] { background: #f5f0ff; box-shadow: inset 4px 0 0 var(--violeta-600); }
 .tabla__vacio { padding: 32px 18px; text-align: center; color: var(--texto-suave); }
+.tabla-scroll .tabla-contenedor { max-height: 400px; overflow-y: auto; }
+.tabla-scroll .tabla thead th { position: sticky; top: 0; z-index: 1; background: #f1edfa; }
 
 /* ---------- Línea de tiempo (historial de auditoría) ---------- */
 .linea-tiempo { list-style: none; margin: 0; padding: 0; }

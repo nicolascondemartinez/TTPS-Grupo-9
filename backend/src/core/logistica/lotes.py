@@ -262,5 +262,27 @@ def notificar_remuestreo(session: Session,estudio_id: uuid.UUID, administrativo:
             mail=mail,
         )
 
+    usuario_medico = session.get(Usuario, estudio.medico_id)
+    if usuario_medico is not None:
+        paciente = session.get(Paciente, estudio.paciente_id)
+        nombre_paciente = (
+            f"{usuario_paciente.apellido}, {usuario_paciente.nombre}"
+            if usuario_paciente is not None
+            else "el paciente"
+        )
+        dni_texto = f" (DNI {paciente.dni})" if paciente is not None else ""
+        avisos_service.notificar(
+            session,
+            usuario_medico,
+            TipoAviso.remuestreo,
+            f"Remuestreo requerido — {nombre_paciente}",
+            (
+                f"La muestra del paciente {nombre_paciente} con dni {dni_texto}, estaba enviada a Corea pero no pudo procesarse. "
+                "El estudio volvió al estado Pagado y ya se notificó al paciente para que saque un nuevo turno de extracción sin cargo."
+            ),
+            estudio_id=estudio.id,
+            mail=mail,
+        )
+
     session.commit()
     return estudio
