@@ -59,7 +59,7 @@ def analisis_view(analisis) -> dict:
     }
 
 
-def reanalisis_contexto_view(estudio, paciente, patologias_analizadas, genes_analizados, hallazgos_ya_pedidos) -> dict:
+def reanalisis_contexto_view(estudio, paciente, patologias_analizadas, genes_analizados) -> dict:
     """El estudio sobre el que se pide el re-análisis: qué se analizó y si todavía se puede pedir."""
     return {
         "id": str(estudio.id),
@@ -75,7 +75,6 @@ def reanalisis_contexto_view(estudio, paciente, patologias_analizadas, genes_ana
         "analisis": [analisis_view(a) for a in estudio.analisis],
         "patologias_analizadas": [{"id": str(p.id), "nombre": p.nombre} for p in patologias_analizadas],
         "genes_analizados": genes_analizados,
-        "hallazgos_ya_pedidos": hallazgos_ya_pedidos,
     }
 
 

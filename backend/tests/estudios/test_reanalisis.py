@@ -29,10 +29,10 @@ def bioinformatico(crear_usuario):
 @pytest.fixture
 def finalizado(db, medico, crear_paciente, patologias):
     """Estudio de Fabry (GLA) ya analizado: negativo y Finalizado."""
-    def _crear(nombres=("Fabry",), hallazgos=False, nacimiento=date(1990, 1, 1)):
+    def _crear(nombres=("Fabry",), hallazgos=(), nacimiento=date(1990, 1, 1)):
         paciente = crear_paciente(nacimiento=nacimiento)
         datos = {"paciente_id": str(paciente.id), "patologia_ids": [str(patologias[n].id) for n in nombres],
-                 "pompe_urgente": False, "hallazgos_secundarios": hallazgos, "genes_manuales": []}
+                 "pompe_urgente": False, "hallazgos_secundarios": list(hallazgos), "genes_manuales": []}
         estudio = alta_service.dar_de_alta(db, datos, medico, hoy=date(2026, 1, 1))
         estudio.estado = EstadoEstudio.finalizado
         estudio.analisis[0].resultado = ResultadoAnalisis.negativo
@@ -115,19 +115,33 @@ def test_solo_genes_manuales_alcanza(api, token, finalizado):
     assert r.get_json()["patologias"] == [] and r.get_json()["genes"] == [{"simbolo": "CFTR", "origen": "manual"}]
 
 
-def test_hallazgos_secundarios_si_no_se_pidieron_antes(api, token, finalizado):
-    r = pedir(api, token, finalizado(), hallazgos_secundarios=True)
+def test_se_piden_los_genes_de_hallazgos_elegidos(api, token, finalizado):
+    r = pedir(api, token, finalizado(), hallazgos_secundarios=["BRCA1", "TP53"])
     assert r.status_code == 201
     assert r.get_json()["incluye_hallazgos_secundarios"] is True
-    assert {g["origen"] for g in r.get_json()["genes"]} == {"hallazgo_secundario"}
+    assert r.get_json()["genes"] == [{"simbolo": "BRCA1", "origen": "hallazgo_secundario"},
+                                     {"simbolo": "TP53", "origen": "hallazgo_secundario"}]
 
 
-def test_hallazgos_secundarios_ya_pedidos_da_400(api, db, token, finalizado):
-    estudio = finalizado(hallazgos=True)
-    r = pedir(api, token, estudio, hallazgos_secundarios=True, genes_manuales=["CFTR"])
+def test_los_hallazgos_ya_analizados_no_se_vuelven_a_pedir_y_se_pueden_sumar_otros(api, db, token, finalizado):
+    estudio = finalizado(hallazgos=["BRCA1"])
+    r = pedir(api, token, estudio, hallazgos_secundarios=["BRCA1", "TP53"])
+    assert r.status_code == 201, r.get_json()
+    assert r.get_json()["genes"] == [{"simbolo": "TP53", "origen": "hallazgo_secundario"}]
+
+
+def test_un_gen_que_no_es_de_hallazgos_da_400(api, db, token, finalizado):
+    estudio = finalizado()
+    r = pedir(api, token, estudio, hallazgos_secundarios=["CFTR"])
     assert r.status_code == 400
-    assert r.get_json()["error"]["detalle"]["campos"][0]["campo"] == "hallazgos_secundarios"
+    assert r.get_json()["error"]["detalle"]["campos"][0]["campo"] == "hallazgos_secundarios[0]"
     assert len(db.get(Estudio, estudio.id).analisis) == 1
+
+
+def test_un_gen_de_hallazgos_no_se_pide_a_mano(api, token, finalizado):
+    r = pedir(api, token, finalizado(), genes_manuales=["BRCA1"])
+    assert r.status_code == 400
+    assert r.get_json()["error"]["detalle"]["campos"][0]["campo"] == "genes_manuales[0]"
 
 
 def test_una_patologia_ya_analizada_da_400(api, token, finalizado, patologias):
@@ -225,7 +239,7 @@ HOY = date(2026, 12, 5)
 
 def pedir_directo(db, medico, estudio, nombres, patologias, pompe_urgente=False):
     datos = {"patologia_ids": ids(patologias, *nombres), "pompe_urgente": pompe_urgente,
-             "hallazgos_secundarios": False, "genes_manuales": []}
+             "hallazgos_secundarios": [], "genes_manuales": []}
     return reanalisis_service.pedir_reanalisis(db, str(estudio.id), datos, medico, hoy=HOY)
 
 
@@ -253,14 +267,13 @@ def test_un_reanalisis_sin_pompe_no_es_urgente(db, medico, finalizado, patologia
 # ---------- Contexto y vista previa ----------
 
 def test_el_contexto_muestra_lo_ya_analizado(api, token, finalizado, patologias):
-    estudio = finalizado(nombres=("Fabry", "Gaucher"), hallazgos=True)
+    estudio = finalizado(nombres=("Fabry", "Gaucher"), hallazgos=["BRCA1"])
     r = api.get(f"/api/estudios/{estudio.id}/reanalisis", token)
     assert r.status_code == 200
     datos = r.get_json()
     assert datos["puede_pedir_reanalisis"] is True
     assert sorted(p["nombre"] for p in datos["patologias_analizadas"]) == ["Fabry", "Gaucher"]
     assert {"GLA", "GBA1", "BRCA1"} <= set(datos["genes_analizados"])
-    assert datos["hallazgos_ya_pedidos"] is True
     [analisis] = datos["analisis"]
     assert analisis["numero"] == 1 and analisis["resultado"] == "negativo"
 

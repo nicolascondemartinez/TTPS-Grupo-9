@@ -4,8 +4,9 @@ Se analizan otros genes del mismo exoma: no hay nueva extracción ni nueva lectu
 presupuesto, pago, turno ni logística.
 
 1. Solo sobre un estudio Finalizado, de un paciente que el médico puede ver (si no lo ve, 404 como si no existiera).
-2. El médico elige patologías que no se analizaron, genes manuales y, si nunca se pidieron, los hallazgos
-   secundarios. Los genes de los análisis anteriores no se vuelven a pedir (genes.unificar_genes con `excluir`).
+2. El médico elige patologías que no se analizaron, genes manuales y genes de la lista de hallazgos secundarios
+   (las mismas reglas que en el alta). Los genes de los análisis anteriores no se vuelven a pedir
+   (genes.unificar_genes con `excluir`).
 3. Se crea un análisis nuevo (número siguiente) en el mismo estudio: los anteriores, con su resultado y su informe,
    no se tocan. El estudio pasa a En análisis por bioinformática (validar_transicion) y se avisa a los
    bioinformáticos, con mail. Un solo commit. La bandeja de bioinformática toma los análisis sin bioinformático
@@ -85,10 +86,6 @@ def patologias_analizadas(estudio: Estudio) -> list[Patologia]:
     return patologias
 
 
-def hallazgos_ya_pedidos(estudio: Estudio) -> bool:
-    return any(a.incluye_hallazgos_secundarios for a in estudio.analisis)
-
-
 def _exigir_finalizado(estudio: Estudio) -> None:
     if estudio.estado != EstadoEstudio.finalizado:
         raise ApiError(409, "ESTADO_INVALIDO", "Solo se puede pedir el re-análisis de un estudio Finalizado",
@@ -103,8 +100,6 @@ def _armar_pedido(session: Session, estudio: Estudio, datos: dict, hoy: date,
     for i, patologia in enumerate(patologias):
         if patologia.id in analizadas:
             problemas.append({"campo": f"patologia_ids[{i}]", "problema": f"{patologia.nombre} ya se analizó en este estudio"})
-    if datos["hallazgos_secundarios"] and hallazgos_ya_pedidos(estudio):
-        problemas.append({"campo": "hallazgos_secundarios", "problema": "los hallazgos secundarios ya se pidieron en este estudio"})
     if problemas:
         raise validation_error(problemas)
 
@@ -150,7 +145,7 @@ def pedir_reanalisis(session: Session, estudio_id: str, datos: dict, medico: Usu
         validar_transicion(estudio.estado, EstadoEstudio.en_analisis_bioinformatica)
 
         analisis = Analisis(estudio_id=estudio.id, numero=max(a.numero for a in estudio.analisis) + 1,
-                            incluye_hallazgos_secundarios=datos["hallazgos_secundarios"])
+                            incluye_hallazgos_secundarios=bool(datos["hallazgos_secundarios"]))
         session.add(analisis)
         session.flush()
         for patologia_id in datos["patologia_ids"]:

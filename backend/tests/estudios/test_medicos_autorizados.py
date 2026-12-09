@@ -62,7 +62,7 @@ def autorizar(db, paciente, autorizado):
 def estudio(db, medico, paciente, patologias):
     """Un estudio de Fabry del paciente, ya Finalizado (se le puede pedir re-análisis)."""
     datos = {"paciente_id": str(paciente.id), "patologia_ids": [str(patologias["Fabry"].id)],
-             "pompe_urgente": False, "hallazgos_secundarios": False, "genes_manuales": []}
+             "pompe_urgente": False, "hallazgos_secundarios": [], "genes_manuales": []}
     estudio = alta_service.dar_de_alta(db, datos, medico, hoy=date(2026, 1, 1))
     estudio.estado = EstadoEstudio.finalizado
     estudio.analisis[0].resultado = ResultadoAnalisis.negativo
