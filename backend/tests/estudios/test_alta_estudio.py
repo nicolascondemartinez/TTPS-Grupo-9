@@ -187,7 +187,7 @@ HOY = date(2026, 12, 5)
 
 def alta_directa(db, medico, paciente, nombres, patologias, pompe_urgente=False):
     datos = {"paciente_id": str(paciente.id), "patologia_ids": [str(patologias[n].id) for n in nombres],
-             "pompe_urgente": pompe_urgente, "hallazgos_secundarios": False, "genes_manuales": []}
+             "pompe_urgente": pompe_urgente, "hallazgos_secundarios": [], "genes_manuales": []}
     return alta_service.dar_de_alta(db, datos, medico, hoy=HOY)
 
 
@@ -271,23 +271,46 @@ def alta_con(api, token, paciente, patologias, nombres=("Fabry",), **extra):
     return api.client.post("/api/estudios", json=cuerpo, headers={"Authorization": f"Bearer {token}"})
 
 
-def test_con_hallazgos_secundarios_se_suman_sus_genes_y_queda_marcado(api, db, token, crear_paciente, patologias):
-    from src.adapters.bioinformatica.mock import GENES_HALLAZGOS_SECUNDARIOS
-    r = alta_con(api, token, crear_paciente(), patologias, hallazgos_secundarios=True)
+def test_se_suman_solo_los_genes_de_hallazgos_elegidos_y_queda_marcado(api, db, token, crear_paciente, patologias):
+    r = alta_con(api, token, crear_paciente(), patologias, hallazgos_secundarios=["brca1", "TP53"])
     assert r.status_code == 201, r.get_json()
     datos = r.get_json()
     assert datos["incluye_hallazgos_secundarios"] is True
-    origenes = {g["simbolo"]: g["origen"] for g in datos["genes"]}
-    assert origenes["GLA"] == "patologia"
-    assert all(origenes[g] == "hallazgo_secundario" for g in GENES_HALLAZGOS_SECUNDARIOS)
-    assert datos["cantidad_genes"] == 1 + len(GENES_HALLAZGOS_SECUNDARIOS)
+    assert datos["genes"] == [
+        {"simbolo": "BRCA1", "origen": "hallazgo_secundario"}, {"simbolo": "GLA", "origen": "patologia"},
+        {"simbolo": "TP53", "origen": "hallazgo_secundario"},
+    ]
     assert db.get(Estudio, datos["id"]).analisis[0].incluye_hallazgos_secundarios
 
 
 def test_sin_hallazgos_no_se_suman(api, token, crear_paciente, patologias):
-    datos = alta_con(api, token, crear_paciente(), patologias, hallazgos_secundarios=False).get_json()
+    datos = alta_con(api, token, crear_paciente(), patologias, hallazgos_secundarios=[]).get_json()
     assert datos["incluye_hallazgos_secundarios"] is False
     assert [g["simbolo"] for g in datos["genes"]] == ["GLA"]
+
+
+def test_un_gen_que_no_es_de_hallazgos_secundarios_da_400_y_no_crea_nada(api, db, token, crear_paciente, patologias):
+    r = alta_con(api, token, crear_paciente(), patologias, hallazgos_secundarios=["BRCA1", "CFTR"])
+    assert r.status_code == 400
+    [campo] = r.get_json()["error"]["detalle"]["campos"]
+    assert campo["campo"] == "hallazgos_secundarios[1]" and "CFTR" in campo["problema"]
+    assert db.scalar(select(func.count()).select_from(Estudio)) == 0
+
+
+def test_un_gen_de_hallazgos_secundarios_no_se_puede_agregar_a_mano(api, db, token, crear_paciente, patologias):
+    r = alta_con(api, token, crear_paciente(), patologias, genes_manuales=["CFTR", "brca2"])
+    assert r.status_code == 400
+    [campo] = r.get_json()["error"]["detalle"]["campos"]
+    assert campo["campo"] == "genes_manuales[1]" and "hallazgos secundarios" in campo["problema"]
+    assert db.scalar(select(func.count()).select_from(Estudio)) == 0
+
+
+def test_lista_de_genes_de_hallazgos_secundarios(api, token, crear_usuario):
+    from src.adapters.bioinformatica.mock import GENES_HALLAZGOS_SECUNDARIOS
+    r = api.get("/api/genes/hallazgos-secundarios", token)
+    assert r.status_code == 200 and r.get_json()["genes"] == list(GENES_HALLAZGOS_SECUNDARIOS)
+    crear_usuario(rol=RolUsuario.administrativo, correo=ADMINISTRATIVO)
+    assert api.get("/api/genes/hallazgos-secundarios", api.token(correo=ADMINISTRATIVO)).status_code == 403
 
 
 def test_los_genes_manuales_quedan_como_manuales_y_escritos_como_en_bioinformatica(api, token, crear_paciente,
@@ -317,7 +340,8 @@ def test_un_gen_manual_que_no_existe_da_400_y_no_crea_nada(api, db, token, crear
     ({"genes_manuales": "CFTR"}, "genes_manuales"),
     ({"genes_manuales": ["GL_A"]}, "genes_manuales[0]"),
     ({"genes_manuales": [f"G{i}" for i in range(51)]}, "genes_manuales"),
-    ({"hallazgos_secundarios": "si"}, "hallazgos_secundarios"),
+    ({"hallazgos_secundarios": True}, "hallazgos_secundarios"),
+    ({"hallazgos_secundarios": ["BR CA1"]}, "hallazgos_secundarios[0]"),
 ])
 def test_valida_hallazgos_y_genes_manuales(api, token, crear_paciente, patologias, extra, campo):
     r = alta_con(api, token, crear_paciente(), patologias, **extra)
@@ -326,13 +350,13 @@ def test_valida_hallazgos_y_genes_manuales(api, token, crear_paciente, patologia
 
 
 def test_la_vista_previa_muestra_cada_origen_el_total_y_el_monto(api, token, patologias):
-    from src.adapters.bioinformatica.mock import GENES_HALLAZGOS_SECUNDARIOS
-    r = api.get(f"/api/estudios/genes?patologias={patologias['Fabry'].id}&hallazgos=true&manuales=CFTR,gla", token)
+    consulta = f"patologias={patologias['Fabry'].id}&hallazgos=BRCA1,BRCA2,TP53,LDLR,TTR&manuales=CFTR,gla"
+    r = api.get(f"/api/estudios/genes?{consulta}", token)
     assert r.status_code == 200, r.get_json()
     datos = r.get_json()
-    assert datos["hallazgos_secundarios"] == list(GENES_HALLAZGOS_SECUNDARIOS)
+    assert datos["hallazgos_secundarios"] == ["BRCA1", "BRCA2", "TP53", "LDLR", "TTR"]
     assert datos["genes_manuales"] == ["CFTR", "GLA"]
-    total = 1 + len(GENES_HALLAZGOS_SECUNDARIOS) + 1  # GLA (patología), hallazgos, CFTR (GLA manual no se repite)
+    total = 1 + 5 + 1  # GLA (patología), 5 de hallazgos, CFTR (GLA manual no se repite)
     assert datos["cantidad_genes"] == total
     assert datos["monto_estimado"] == str(500 + 30 * (total - 5)) + ".00"
 

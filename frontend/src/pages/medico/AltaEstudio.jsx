@@ -5,6 +5,7 @@ import Boton from '../../components/Boton.jsx'
 import Campo from '../../components/Campo.jsx'
 import Chip from '../../components/Chip.jsx'
 import SelectorGenes from '../../components/SelectorGenes.jsx'
+import SelectorHallazgos from '../../components/SelectorHallazgos.jsx'
 import EncabezadoPagina from '../../components/EncabezadoPagina.jsx'
 import { useNotificar } from '../../components/Notificaciones.jsx'
 import Tarjeta from '../../components/Tarjeta.jsx'
@@ -13,13 +14,14 @@ import './pacientes.css'
 
 const LISTADO = '/medico/estudios'
 const GENES_INCLUIDOS = 5 // hasta 5 genes, precio base (la regla de precios es de pagos)
-const ORIGEN = { patologia: 'una patología', hallazgo_secundario: 'hallazgos secundarios', manual: 'manual' }
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
 
 // Médico tratante: alta de un estudio (escenario "Dar de alta el estudio"). Elige el paciente (o viene elegido
 // desde Pacientes) y las patologías sospechadas, ve los genes que trae bioinformática y confirma: el estudio queda
 // en estado Creado. Con Pompe: menor de 4 meses es urgente automático; de 4 a 5 meses decide el médico.
-// También puede sumar los genes de hallazgos secundarios y genes manuales (elegidos de bioinformática).
+// También puede elegir genes de la lista de hallazgos secundarios y sumar genes manuales (de bioinformática). Un gen
+// se elige por un solo lado: el buscador manual no ofrece los de hallazgos secundarios ni los que ya trae una
+// patología, y si una patología trae un gen elegido a mano o en hallazgos, se quita de ahí (con un aviso).
 export default function AltaEstudio() {
   const navigate = useNavigate()
   const notificar = useNotificar()
@@ -30,9 +32,10 @@ export default function AltaEstudio() {
   const [pacienteId, setPacienteId] = useState(pacienteFijo || '')
   const [pompeUrgente, setPompeUrgente] = useState(false)
   const [patologiaIds, setPatologiaIds] = useState([])
-  const [hallazgos, setHallazgos] = useState(false)
-  const [verHallazgos, setVerHallazgos] = useState(false)
+  const [hallazgos, setHallazgos] = useState([])
+  const [listaHallazgos, setListaHallazgos] = useState({ genes: null, error: '' })
   const [manuales, setManuales] = useState([])
+  const [quitados, setQuitados] = useState('')
   const [genes, setGenes] = useState({ estado: 'vacio' }) // vacio | cargando | listo | error
   const [errores, setErrores] = useState({})
   const [errorGeneral, setErrorGeneral] = useState('')
@@ -43,6 +46,9 @@ export default function AltaEstudio() {
       // solo los que dio de alta: de los pacientes que lo autorizaron ve los datos, pero no les da de alta estudios
       .then(([p, q]) => { setPacientes(p.pacientes.filter((x) => x.a_cargo)); setPatologias(q.patologias) })
       .catch((e) => setErrorGeneral(mensajeDeError(e)))
+    api.get('/genes/hallazgos-secundarios')
+      .then((d) => setListaHallazgos({ genes: d.genes, error: '' }))
+      .catch((e) => setListaHallazgos({ genes: null, error: mensajeDeError(e) }))
   }, [])
 
   // Al elegir el paciente se preseleccionan las patologías de su diagnóstico presuntivo (se pueden cambiar).
@@ -63,13 +69,25 @@ export default function AltaEstudio() {
     setGenes((g) => ({ ...g, estado: 'cargando' }))
     const consulta = new URLSearchParams({ patologias: patologiaIds.join(',') })
     if (pacienteId) consulta.set('paciente', pacienteId)
-    if (hallazgos) consulta.set('hallazgos', 'true')
+    if (hallazgos.length) consulta.set('hallazgos', hallazgos.join(','))
     if (manuales.length) consulta.set('manuales', manuales.join(','))
     api.get(`/estudios/genes?${consulta}`)
       .then((d) => vigente && setGenes({ estado: 'listo', ...d }))
       .catch((e) => vigente && setGenes({ estado: 'error', mensaje: mensajeDeError(e) }))
     return () => { vigente = false }
   }, [patologiaIds, pacienteId, hallazgos, manuales])
+
+  // Un gen que ya trae una patología no queda también como manual o de hallazgos: se quita de ahí y se avisa.
+  useEffect(() => {
+    if (genes.estado !== 'listo') return
+    const porPatologia = genesDePatologias(genes.patologias)
+    const repetidos = [...manuales, ...hallazgos].filter((g) => porPatologia[g.toUpperCase()])
+    if (!repetidos.length) return
+    setManuales((lista) => lista.filter((g) => !porPatologia[g.toUpperCase()]))
+    setHallazgos((lista) => lista.filter((g) => !porPatologia[g.toUpperCase()]))
+    setQuitados(repetidos.map((g) => `${g} ya lo incluye ${porPatologia[g.toUpperCase()]}`).join('. ')
+      + ': se quitó de tu selección.')
+  }, [genes]) // solo cuando llega una vista previa nueva: la selección que se lee es la que se mandó en esa consulta
 
   function alternarPatologia(id) {
     setPatologiaIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
@@ -101,7 +119,7 @@ export default function AltaEstudio() {
     } catch (e) {
       const campos = e.data?.error?.detalle?.campos
       if (campos) {
-        setErrores(Object.fromEntries(campos.map((c) => [c.campo.startsWith('genes_manuales') ? 'genes_manuales' : c.campo, c.problema])))
+        setErrores(Object.fromEntries(campos.map((c) => [c.campo.replace(/\[\d+\]$/, ''), c.problema])))
       }
       else setErrorGeneral(mensajeDeError(e))
     } finally {
@@ -111,9 +129,9 @@ export default function AltaEstudio() {
 
   const paciente = pacientes.find((p) => p.id === pacienteId)
   const listo = genes.estado === 'listo' || (genes.estado === 'cargando' && genes.genes)
-  // Genes manuales que no suman porque ya vienen por una patología o por hallazgos secundarios.
-  const origenDe = Object.fromEntries((genes.genes ?? []).map((g) => [g.simbolo.toUpperCase(), g.origen]))
-  const yaIncluidos = manuales.filter((g) => origenDe[g.toUpperCase()] && origenDe[g.toUpperCase()] !== 'manual')
+  const porPatologia = listo ? genesDePatologias(genes.patologias) : {}
+  const bloqueados = Object.fromEntries(Object.entries(porPatologia).map(([g, nombre]) => [g, `incluido por ${nombre}`]))
+  const noManuales = [...(listaHallazgos.genes ?? []), ...Object.keys(porPatologia)]
   const opcionesPacientes = [
     { valor: '', texto: pacientes.length ? 'Elegí un paciente' : 'No tenés pacientes dados de alta' },
     ...pacientes.map((p) => ({
@@ -186,37 +204,17 @@ export default function AltaEstudio() {
 
           <div className="alta-estudio__seccion">
             <SelectorGenes etiqueta="Agregar genes manualmente" valor={manuales} error={errores.genes_manuales}
-              disabled={patologiaIds.length === 0}
-              ayuda="Opcional. Solo se pueden elegir genes que existen en bioinformática."
-              onChange={(lista) => { setManuales(lista); setErrores((x) => ({ ...x, genes_manuales: undefined })) }} />
-            {yaIncluidos.length > 0 && (
-              <p className="pacientes__suave alta-estudio__nota">
-                {yaIncluidos.map((g) => `${g} ya está incluido por ${ORIGEN[origenDe[g.toUpperCase()]]}`).join('. ')}: no suma al total.
-              </p>
-            )}
+              disabled={patologiaIds.length === 0} excluir={noManuales}
+              onChange={(lista) => { setManuales(lista); setQuitados(''); setErrores((x) => ({ ...x, genes_manuales: undefined })) }} />
           </div>
 
           <div className="alta-estudio__seccion">
-            <label className="alta-paciente__opcion alta-paciente__opcion--chica alta-estudio__check">
-              <input type="checkbox" checked={hallazgos} disabled={patologiaIds.length === 0}
-                onChange={(e) => { setHallazgos(e.target.checked); setVerHallazgos(false) }} />
-              <span>Evaluar hallazgos secundarios</span>
-            </label>
-            {hallazgos && listo && (
-              <div className="alta-estudio__patologia">
-                <span>
-                  <strong>{plural(genes.hallazgos_secundarios.length, 'gen', 'genes')} de hallazgos secundarios</strong>{' '}
-                  <button type="button" className="alta-estudio__ver" onClick={() => setVerHallazgos((v) => !v)} aria-expanded={verHallazgos}>
-                    {verHallazgos ? 'Ocultar lista' : 'Ver lista'}
-                  </button>
-                </span>
-                {verHallazgos && (
-                  <div className="alta-estudio__chips">{genes.hallazgos_secundarios.map((g) => <Chip key={g}>{g}</Chip>)}</div>
-                )}
-              </div>
-            )}
+            <SelectorHallazgos genes={listaHallazgos.genes} valor={hallazgos} bloqueados={bloqueados}
+              disabled={patologiaIds.length === 0} error={errores.hallazgos_secundarios} errorCarga={listaHallazgos.error}
+              onChange={(lista) => { setHallazgos(lista); setQuitados(''); setErrores((x) => ({ ...x, hallazgos_secundarios: undefined })) }} />
           </div>
 
+          {quitados && <p role="status" className="pacientes__suave alta-estudio__nota">{quitados}</p>}
 
           {listo && (
             <div className="alta-estudio__total" aria-live="polite">
@@ -262,4 +260,10 @@ export default function AltaEstudio() {
       </form>
     </>
   )
+}
+
+
+// { SÍMBOLO: nombre de la patología } de los genes que traen las patologías elegidas.
+function genesDePatologias(patologias = []) {
+  return Object.fromEntries(patologias.flatMap((p) => p.genes.map((g) => [g.toUpperCase(), p.nombre])))
 }

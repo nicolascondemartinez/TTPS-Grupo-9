@@ -25,7 +25,7 @@ def estudio(db, medico, patologias):
     """Da de alta un estudio (Fabry) y opcionalmente lo deja Finalizado con resultado e informe."""
     def _crear(paciente, nombres=("Fabry",), finalizado=False):
         datos = {"paciente_id": str(paciente.id), "patologia_ids": [str(patologias[n].id) for n in nombres],
-                 "pompe_urgente": False, "hallazgos_secundarios": False, "genes_manuales": []}
+                 "pompe_urgente": False, "hallazgos_secundarios": [], "genes_manuales": []}
         e = alta_service.dar_de_alta(db, datos, medico, hoy=date(2026, 1, 1))
         if finalizado:
             cambiar_estado_estudio(db, e, EstadoEstudio.finalizado)
@@ -71,7 +71,7 @@ def test_un_estudio_con_reanalisis_muestra_los_dos_analisis_y_todas_sus_patologi
     paciente = crear_paciente()
     e = estudio(paciente, finalizado=True)
     reanalisis_service.pedir_reanalisis(db, str(e.id), {"patologia_ids": [str(patologias["Gaucher"].id)],
-                                                         "pompe_urgente": False, "hallazgos_secundarios": False,
+                                                         "pompe_urgente": False, "hallazgos_secundarios": [],
                                                          "genes_manuales": []}, medico)
     [datos] = historial(api, token, paciente).get_json()["estudios"]
     assert datos["patologias"] == ["Fabry", "Gaucher"]
@@ -156,7 +156,7 @@ def test_el_listado_trae_los_estudios_de_sus_pacientes_del_mas_nuevo_al_mas_viej
 def test_el_listado_suma_las_patologias_del_reanalisis(api, db, token, medico, crear_paciente, estudio, patologias):
     e = estudio(crear_paciente(), finalizado=True)
     reanalisis_service.pedir_reanalisis(db, str(e.id), {"patologia_ids": [str(patologias["Gaucher"].id)],
-                                                         "pompe_urgente": False, "hallazgos_secundarios": False,
+                                                         "pompe_urgente": False, "hallazgos_secundarios": [],
                                                          "genes_manuales": []}, medico)
     [fila] = api.get("/api/estudios", token).get_json()["estudios"]
     assert fila["patologias"] == ["Fabry", "Gaucher"] and fila["cantidad_reanalisis"] == 1
