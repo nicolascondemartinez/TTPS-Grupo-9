@@ -52,6 +52,29 @@ function repartirErrores(e) {
   return { errores, familiares }
 }
 
+const ETIQUETAS = {
+  nombre: 'Nombre', apellido: 'Apellido', dni: 'DNI', fecha_nacimiento: 'Fecha de nacimiento',
+  telefono: 'Teléfono', email: 'Mail', tipo_sospecha: 'Tipo de sospecha',
+  patologia_ids: 'Patologías sospechadas', sintomas: 'Síntomas', historia_clinica: 'Historia clínica',
+}
+
+// Un solo error: se repite su mensaje ("Ingresá el nombre."). Varios: "Revisá estos campos: Nombre, DNI."
+function resumenDeErrores(errores, erroresFamiliares = {}) {
+  const textos = [...Object.values(errores), ...Object.values(erroresFamiliares)]
+  if (textos.length === 1) return textos[0]
+
+  const nombres = Object.keys(errores).map((c) => ETIQUETAS[c] ?? c)
+  if (Object.keys(erroresFamiliares).length > 0) nombres.push('Familiares')
+  return nombres.length ? `Revisá estos campos: ${nombres.join(', ')}.` : 'Revisá los datos ingresados.'
+}
+
+// Lleva la pantalla al primer error (el DOM sigue el orden del formulario).
+function irAlPrimerError() {
+  setTimeout(() => {
+    document.querySelector('.campo-grupo__error')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, 0)
+}
+
 function validar(d) {
   const p = {}
   for (const [campo, texto] of [['nombre', 'el nombre'], ['apellido', 'el apellido'], ['dni', 'el DNI'],
@@ -113,7 +136,8 @@ export default function AltaPaciente() {
         const { errores: porCampo, familiares } = repartirErrores(e)
         setErrores(porCampo)
         setErroresFamiliares(familiares)
-        setErrorGeneral('Revisá los datos marcados.')
+        setErrorGeneral(resumenDeErrores(porCampo, familiares))
+        irAlPrimerError()
       } else if (codigo === 'DNI_DUPLICADO') setErrores({ dni: 'Ya hay un paciente con ese DNI.' })
       else if (codigo === 'MAIL_EN_USO') setErrores({ email: 'Ya hay un usuario con ese mail.' })
       else if (codigo === 'DIAGNOSTICO_INCONSISTENTE') {
@@ -133,8 +157,9 @@ export default function AltaPaciente() {
     setErrores(problemas)
     setErroresFamiliares({})
     setDiagnostico(null)
-    setErrorGeneral(Object.keys(problemas).length ? 'Revisá los datos marcados.' : '')
+    setErrorGeneral(Object.keys(problemas).length ? resumenDeErrores(problemas) : '')
     if (Object.keys(problemas).length === 0) enviar()
+    else irAlPrimerError()
   }
 
   return (
