@@ -5,6 +5,7 @@ import Boton from '../../components/Boton.jsx'
 import Campo from '../../components/Campo.jsx'
 import EncabezadoPagina from '../../components/EncabezadoPagina.jsx'
 import GrabadorHistoriaClinica from '../../components/GrabadorHistoriaClinica.jsx'
+import OrientacionSintomas from '../../components/OrientacionSintomas.jsx'
 import { useNotificar } from '../../components/Notificaciones.jsx'
 import SeccionFamiliares from '../../components/SeccionFamiliares.jsx'
 import SelectorSintomas from '../../components/SelectorSintomas.jsx'
@@ -13,6 +14,7 @@ import { codigoDeError, mensajeDeError } from '../acceso/errores.js'
 import './pacientes.css'
 
 const LISTADO = '/medico/pacientes'
+const AVISO_ORIENTACION = 'No pudimos consultar las recomendaciones en este momento. Podés seguir cargando el alta con normalidad.'
 const VACIO = {
   nombre: '', apellido: '', dni: '', fecha_nacimiento: '', telefono: '', email: '',
   tipo_sospecha: '', patologia_ids: [], sintomas: [], historia_clinica: '', familiares: [],
@@ -91,7 +93,7 @@ function validar(d) {
 
 // Médico tratante: alta del paciente (escenario "Dar de alta el paciente"). Junta datos personales, sospecha,
 // diagnóstico presuntivo, síntomas (SNOMED), historia clínica (grabada o escrita) y familiares (opcional).
-// El backend valida el diagnóstico y guarda todo junto: si algo falla, no se crea nada.
+// El diagnóstico presuntivo solo se orienta (recomendaciones), no se valida; el backend guarda todo junto.
 export default function AltaPaciente() {
   const navigate = useNavigate()
   const notificar = useNotificar()
@@ -99,8 +101,7 @@ export default function AltaPaciente() {
   const [patologias, setPatologias] = useState([])
   const [errores, setErrores] = useState({})
   const [erroresFamiliares, setErroresFamiliares] = useState({})
-  const [diagnostico, setDiagnostico] = useState(null) // { mensaje, resultados } si no es consistente
-  const [errorGeneral, setErrorGeneral] = useState('')
+  const [orientacion, setOrientacion] = useState(null) // recomendaciones sobre los síntomas (no bloquean el alta)  const [errorGeneral, setErrorGeneral] = useState('')
   const [familiogramaCaido, setFamiliogramaCaido] = useState(false)
   const [enviando, setEnviando] = useState(false)
 
@@ -118,6 +119,35 @@ export default function AltaPaciente() {
       patologia_ids: d.patologia_ids.includes(id) ? d.patologia_ids.filter((x) => x !== id) : [...d.patologia_ids, id],
     }))
   }
+
+  // Recomendaciones al marcar patologías o elegir síntomas (con espera, como el buscador de síntomas).
+  useEffect(() => {
+    if (datos.patologia_ids.length === 0) { setOrientacion(null); return undefined }
+    let vigente = true
+    const espera = setTimeout(() => {
+      api.post('/patologias/orientar-sintomas', {
+        patologia_ids: datos.patologia_ids, sintomas: datos.sintomas.map((s) => s.snomed_code),
+      })
+        .then((d) => vigente && setOrientacion(d))
+        .catch(() => vigente && setOrientacion({ patologias: [], sintomas_ajenos: [], sugerencia: null, aviso: AVISO_ORIENTACION }))
+    }, 300)
+    return () => { vigente = false; clearTimeout(espera) }
+  }, [datos.patologia_ids, datos.sintomas])
+
+  function agregarSintoma({ snomed_code, termino }) {
+    setDatos((d) => (d.sintomas.some((s) => s.snomed_code === snomed_code)
+      ? d : { ...d, sintomas: [...d.sintomas, { snomed_code, termino }] }))
+  }
+
+  // Sospecha familiar: solo informativa, qué familiar cargado tiene diagnosticada cada patología marcada.
+  const notasFamiliares = datos.tipo_sospecha !== 'familiar' ? [] : patologias
+    .filter((p) => datos.patologia_ids.includes(p.id))
+    .map((p) => {
+      const quienes = datos.familiares.filter((f) => f.patologia_id === p.id)
+      return quienes.length
+        ? `${quienes.map((f) => `${f.nombre} (${f.parentesco})`).join(', ')} ${quienes.length === 1 ? 'tiene' : 'tienen'} diagnóstico de ${p.nombre}.`
+        : `Todavía no cargaste a ningún familiar con diagnóstico de ${p.nombre}.`
+    })
 
   async function enviar(sinFamiliograma = false) {
     setEnviando(true)
@@ -140,10 +170,7 @@ export default function AltaPaciente() {
         irAlPrimerError()
       } else if (codigo === 'DNI_DUPLICADO') setErrores({ dni: 'Ya hay un paciente con ese DNI.' })
       else if (codigo === 'MAIL_EN_USO') setErrores({ email: 'Ya hay un usuario con ese mail.' })
-      else if (codigo === 'DIAGNOSTICO_INCONSISTENTE') {
-        setDiagnostico({ mensaje: e.data.error.mensaje, resultados: e.data.error.detalle.resultados })
-        document.getElementById('seccion-diagnostico')?.scrollIntoView({ behavior: 'smooth' })
-      } else if (codigo === 'FAMILIOGRAMA_NO_DISPONIBLE') setFamiliogramaCaido(true)
+      else if (codigo === 'FAMILIOGRAMA_NO_DISPONIBLE') setFamiliogramaCaido(true)
       else setErrorGeneral(mensajeDeError(e))
     } finally {
       setEnviando(false)
@@ -156,7 +183,6 @@ export default function AltaPaciente() {
     const problemas = validar(datos)
     setErrores(problemas)
     setErroresFamiliares({})
-    setDiagnostico(null)
     setErrorGeneral(Object.keys(problemas).length ? resumenDeErrores(problemas) : '')
     if (Object.keys(problemas).length === 0) enviar()
     else irAlPrimerError()
@@ -209,17 +235,12 @@ export default function AltaPaciente() {
             </span>
           </fieldset>
 
-          {diagnostico && (
-            <div className="alta-paciente__diagnostico" role="alert">
-              <strong>{diagnostico.mensaje}</strong>
-              <ul>{diagnostico.resultados.map((r) => <li key={r.patologia} className={r.valido ? '' : 'alta-paciente__invalido'}>{r.motivo}</li>)}</ul>
-            </div>
-          )}
-
           <SelectorSintomas
             etiqueta="Síntomas del paciente" valor={datos.sintomas} onChange={cambiar('sintomas')} error={errores.sintomas}
             ayuda={datos.tipo_sospecha === 'familiar' ? 'Opcional con sospecha familiar: puede no tener síntomas todavía.' : undefined}
           />
+          <OrientacionSintomas orientacion={orientacion} sintomas={datos.sintomas} notasFamiliares={notasFamiliares}
+            onAgregar={agregarSintoma} deshabilitado={enviando} />
         </Tarjeta>
 
         <Tarjeta titulo="Historia clínica">
