@@ -1,8 +1,6 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-MENSAJE_NO_COMPATIBLE = "no compatible con patologías lisosomales"
-
 
 @dataclass(frozen=True)
 class PatologiaSugerida:
@@ -24,14 +22,32 @@ class SugerenciaCdss:
     estrategia: str | None
     patologias: tuple[PatologiaSugerida, ...]  # la sugerida (varias si empatan)
     ranking: tuple[PuntajePatologia, ...]  # las 3 que más coinciden
-    mensaje: str | None
+    mensaje: str | None  # la API manda un texto genérico cuando no es compatible: la app no lo muestra
+
+
+@dataclass(frozen=True)
+class SintomaCatalogo:
+    snomed_code: str
+    termino: str
+    es_cardinal: bool
+
+
+@dataclass(frozen=True)
+class PatologiaCatalogo:
+    codigo: str
+    nombre: str
+    sintomas: tuple[SintomaCatalogo, ...]
 
 
 def sin_sintomas() -> SugerenciaCdss:
-    return SugerenciaCdss(False, None, (), (), MENSAJE_NO_COMPATIBLE)
+    return SugerenciaCdss(False, None, (), (), None)
 
 
 class Cdss(Protocol):
     def sugerir(self, codigos_snomed: list[str]) -> SugerenciaCdss:
         """Sugerencia, no diagnóstico. Errores: AdaptadorNoDisponible (503), AdaptadorNoAutorizado (502)."""
+        ...
+
+    def catalogo(self) -> tuple[PatologiaCatalogo, ...]:
+        """Las 5 patologías con sus síntomas y cuáles son cardinales (GET /patologias). Mismos errores."""
         ...
