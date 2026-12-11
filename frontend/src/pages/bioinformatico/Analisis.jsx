@@ -18,6 +18,7 @@ const CLASIFICACIONES = {
   benigna: { texto: 'Benigna', tipo: 'neutro' },
   inocua: { texto: 'Inocua', tipo: 'neutro' },
 }
+const MAXIMO_VISIBLE = 100 // evita renderizar miles de filas
 const ORIGENES = { patologia: 'Patología', hallazgo_secundario: 'Hallazgo secundario', manual: 'Agregado a mano' }
 
 const mismoConjunto = (a, b) => a.size === b.size && [...a].every((c) => b.has(c))
@@ -29,6 +30,7 @@ export default function Analisis() {
   const navigate = useNavigate()
   const notificar = useNotificar()
 
+  const [filtro, setFiltro] = useState({ texto: '', clasificacion: '' })
   const [analisis, setAnalisis] = useState(null)
   const [estado, setEstado] = useState('cargando') // cargando | listo | error | no_encontrado
   const [error, setError] = useState('')
@@ -74,6 +76,7 @@ export default function Analisis() {
 
   function abrirGen(g) {
     setGen(g)
+    setFiltro({ texto: '', clasificacion: '' })
     cargarVariantes(g.gen_id)
   }
 
@@ -155,6 +158,13 @@ export default function Analisis() {
     )
   }
 
+  const textoBusqueda = filtro.texto.trim().toLowerCase()
+  const visibles = variantes.lista.filter((v) =>
+    (!filtro.clasificacion || v.clasificacion === filtro.clasificacion) &&
+    (!textoBusqueda ||
+      String(v.codigo).toLowerCase().includes(textoBusqueda) ||
+      v.nombre.toLowerCase().includes(textoBusqueda)))
+  const mostradas = visibles.slice(0, MAXIMO_VISIBLE)
   const sinVariantes = analisis.genes.filter((g) => g.variantes_registradas === 0)
   const modal = accion?.tipo === 'cambiar'
     ? {
@@ -228,9 +238,39 @@ export default function Analisis() {
               {variantes.estado === 'listo' && (
                 <>
                   {variantes.lista.length === 0 && <p>No hay variantes registradas para este gen.</p>}
+                  {variantes.lista.length > 0 && (
+                    <div className="variantes__filtros">
+                      <input
+                        type="search"
+                        placeholder="Buscar por código o notación (ej. c.1024)"
+                        aria-label="Buscar variantes"
+                        value={filtro.texto}
+                        onChange={(e) => setFiltro((f) => ({ ...f, texto: e.target.value }))}
+                      />
+                      <select
+                        aria-label="Filtrar por clasificación"
+                        value={filtro.clasificacion}
+                        onChange={(e) => setFiltro((f) => ({ ...f, clasificacion: e.target.value }))}
+                      >
+                        <option value="">Todas las clasificaciones</option>
+                        {Object.entries(CLASIFICACIONES).map(([valor, c]) => (
+                          <option key={valor} value={valor}>{c.texto}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  {variantes.lista.length > 0 && (
+                    <p className="variantes__conteo">
+                      {visibles.length === variantes.lista.length
+                        ? `${variantes.lista.length} variantes`
+                        : `${visibles.length} de ${variantes.lista.length} variantes`}
+                      {visibles.length > MAXIMO_VISIBLE && ` · mostrando las primeras ${MAXIMO_VISIBLE}, afiná la búsqueda`}
+                    </p>
+                  )}
+                  {variantes.lista.length > 0 && visibles.length === 0 && <p>Ninguna variante coincide con el filtro.</p>}
                   <fieldset className="variantes__lista">
                     <legend className="sr-only">Variantes de {gen.simbolo}</legend>
-                    {variantes.lista.map((v) => {
+                    {mostradas.map((v) => {
                       const clasif = CLASIFICACIONES[v.clasificacion] ?? { texto: v.clasificacion, tipo: 'neutro' }
                       return (
                         <label key={v.codigo} className="variantes__fila">
