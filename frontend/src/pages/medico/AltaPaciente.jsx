@@ -101,7 +101,8 @@ export default function AltaPaciente() {
   const [patologias, setPatologias] = useState([])
   const [errores, setErrores] = useState({})
   const [erroresFamiliares, setErroresFamiliares] = useState({})
-  const [orientacion, setOrientacion] = useState(null) // recomendaciones sobre los síntomas (no bloquean el alta)  const [errorGeneral, setErrorGeneral] = useState('')
+  const [orientacion, setOrientacion] = useState(null) // recomendaciones sobre los síntomas (no bloquean el alta)  
+  const [errorGeneral, setErrorGeneral] = useState('')
   const [familiogramaCaido, setFamiliogramaCaido] = useState(false)
   const [enviando, setEnviando] = useState(false)
 
