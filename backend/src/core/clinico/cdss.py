@@ -1,49 +1,72 @@
-"""Diagnóstico presuntivo con el CDSS (módulo 4).
+"""Orientación con el CDSS (módulo 4) mientras el médico elige los síntomas del alta.
 
-Con CDSS_MODE=real reemplaza la regla local: cada patología sospechada es válida si está entre las que sugiere
-el CDSS (incluye empates). Las patologías fuera de las 5 del catálogo se validan con la regla local. Si el CDSS
-no responde, el error del adaptador (503) llega al médico: no se cae en silencio a la regla local."""
+Recomienda, no decide ni bloquea. Los síntomas de las 5 patologías salen del catálogo del CDSS (con CDSS_MODE=mock,
+del mock del adaptador) y la sugerencia de patología sale de su diagnóstico. Las patologías fuera de las 5 usan los
+síntomas de la tabla local. Si el CDSS no responde no se rompe nada: se devuelve un aviso y lo que se pueda orientar."""
+import time
 from collections.abc import Iterable
+from dataclasses import dataclass
 
-from src.adapters.cdss import MENSAJE_NO_COMPATIBLE, SugerenciaCdss, cdss_activo, get_cdss
-from src.core.clinico.diagnostico import ResultadoDiagnostico, validar_diagnostico, validar_diagnosticos
+from src.adapters import AdaptadorError
+from src.adapters.cdss import PatologiaCatalogo, SugerenciaCdss, get_cdss
+from src.core.clinico.diagnostico import Orientacion, PatologiaOrientable, Sintoma, desde_patologia, orientar
 
 CODIGO_CDSS = {"Fabry": "FABRY", "Pompe": "POMPE", "Mucopolisacaridosis 1": "MPS1", "Gaucher": "GAUCHER",
                "ASMD": "ASMD"}
+AVISO_CDSS = "No pudimos consultar al CDSS en este momento. Podés seguir cargando el alta con normalidad."
+TTL_CATALOGO_SEGUNDOS = 3600  # el catálogo casi no cambia y el servicio de Render tarda en despertar
+_cache = {"catalogo": None, "vence": 0.0}
 
 
-def validar_diagnosticos_presuntivos(patologias, codigos_del_paciente: Iterable[str]) -> list[ResultadoDiagnostico]:
-    """Un resultado por patología sospechada, en el mismo orden."""
-    codigos, patologias = list(codigos_del_paciente), list(patologias)
-    if not cdss_activo():
-        return validar_diagnosticos(patologias, codigos)
-    sugerencia = get_cdss().sugerir(codigos) if any(p.nombre in CODIGO_CDSS for p in patologias) else None
-    return [_resultado(p, sugerencia) if p.nombre in CODIGO_CDSS else validar_diagnostico(p, codigos)
-            for p in patologias]
+@dataclass(frozen=True)
+class OrientacionCdss:
+    orientacion: Orientacion
+    sugerencia: SugerenciaCdss | None  # None: sin síntomas cargados o CDSS sin respuesta
+    aviso: str | None
 
 
-def _resultado(patologia, sugerencia: SugerenciaCdss) -> ResultadoDiagnostico:
-    codigo = CODIGO_CDSS[patologia.nombre]
-    puntaje = next((r for r in sugerencia.ranking if r.codigo == codigo), None)
-    return ResultadoDiagnostico(
-        patologia_id=str(patologia.id) if patologia.id else None,
-        patologia=patologia.nombre,
-        valido=any(p.codigo == codigo for p in sugerencia.patologias),
-        motivo=_motivo(patologia.nombre, codigo, sugerencia, puntaje),
-        cardinal_presente=bool(puntaje and puntaje.cardinales_coincidentes),
-        cardinales_presentes=(),  # el CDSS informa cantidades, no cuáles
-        secundarios_presentes=(),
-    )
+def limpiar_cache() -> None:
+    _cache.update(catalogo=None, vence=0.0)
 
 
-def _motivo(nombre: str, codigo: str, sugerencia: SugerenciaCdss, puntaje) -> str:
-    if not sugerencia.compatible or not sugerencia.patologias:
-        return (f"El diagnóstico de {nombre} no es consistente: el CDSS indica "
-                f"«{sugerencia.mensaje or MENSAJE_NO_COMPATIBLE}».")
-    if any(p.codigo == codigo for p in sugerencia.patologias):
-        detalle = (f" (síntomas coincidentes: {puntaje.sintomas_coincidentes}, "
-                   f"cardinales: {puntaje.cardinales_coincidentes})") if puntaje else ""
-        otras = [p.nombre for p in sugerencia.patologias if p.codigo != codigo]
-        return f"El CDSS sugiere {nombre}{detalle}." + (f" Empata con {', '.join(otras)}." if otras else "")
-    sugeridas = ", ".join(p.nombre for p in sugerencia.patologias)
-    return f"El diagnóstico de {nombre} no es consistente: para los síntomas del paciente el CDSS sugiere {sugeridas}."
+def _catalogo() -> dict[str, PatologiaCatalogo]:
+    if _cache["catalogo"] is None or time.monotonic() >= _cache["vence"]:
+        _cache["catalogo"] = {p.codigo: p for p in get_cdss().catalogo()}
+        _cache["vence"] = time.monotonic() + TTL_CATALOGO_SEGUNDOS
+    return _cache["catalogo"]
+
+
+def _orientable_cdss(patologia, del_cdss: PatologiaCatalogo) -> PatologiaOrientable:
+    def sintomas(cardinal: bool) -> tuple[Sintoma, ...]:
+        # El buscador de SNOMED devuelve los términos en minúscula: se alinean para que el síntoma agregado
+        # desde una recomendación quede igual al elegido con el buscador.
+        return tuple(Sintoma(s.snomed_code, s.termino.lower()) for s in del_cdss.sintomas if s.es_cardinal == cardinal)
+    return PatologiaOrientable(str(patologia.id) if patologia.id else None, patologia.nombre,
+                               sintomas(True), sintomas(False))
+
+
+def orientar_sintomas(patologias, codigos_del_paciente: Iterable[str]) -> OrientacionCdss:
+    """Un solo cálculo para todas las patologías sospechadas, en el mismo orden."""
+    patologias, codigos = list(patologias), list(dict.fromkeys(codigos_del_paciente))
+    aviso, catalogo, sugerencia = None, {}, None
+    if any(p.nombre in CODIGO_CDSS for p in patologias):
+        try:
+            catalogo = _catalogo()
+        except AdaptadorError:
+            aviso = AVISO_CDSS
+    if codigos and aviso is None:  # si el catálogo no respondió, no se espera otro timeout
+        try:
+            sugerencia = get_cdss().sugerir(codigos)
+        except AdaptadorError:
+            aviso = AVISO_CDSS
+
+    orientables = []
+    for p in patologias:
+        if p.nombre not in CODIGO_CDSS:
+            orientables.append(desde_patologia(p))
+        elif CODIGO_CDSS[p.nombre] in catalogo:
+            orientables.append(_orientable_cdss(p, catalogo[CODIGO_CDSS[p.nombre]]))
+    orientacion = orientar(orientables, codigos)
+    if len(orientables) < len(patologias):  # sin el catálogo de alguna no se puede decir qué es ajeno
+        orientacion = Orientacion(orientacion.patologias, ())
+    return OrientacionCdss(orientacion, sugerencia, aviso)

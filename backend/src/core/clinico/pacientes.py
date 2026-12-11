@@ -3,14 +3,13 @@
 El alta es una sola transacción: si algo falla, no queda un paciente a medias. Orden:
 1. Datos ya validados (validation.validar_alta_paciente) y perfil de médico de quien da el alta.
 2. DNI y mail no repetidos (409).
-3. Diagnóstico presuntivo: sospecha clínica con la regla de #10 (cada patología), familiar con la regla de
-   familiares (alguna patología diagnosticada en un familiar). Si no es consistente, 409 con el motivo.
+3. Las patologías sospechadas se guardan como diagnóstico presuntivo. No se valida contra los síntomas: el
+   CDSS solo orienta mientras el médico los elige (ver clinico/cdss.py) y la decisión es del médico.
 4. Familiograma (si hay familiares y no se pidió seguir sin él): se genera antes de escribir nada.
 5. Usuario (rol paciente, contraseña temporal y cambio obligatorio), paciente, síntomas, patologías, familiares
    y familiograma; commit.
 6. Mail con las credenciales (después del commit: si falla, el alta no se pierde y se puede reenviar).
 """
-from dataclasses import asdict
 from datetime import date
 
 from sqlalchemy import func, select
@@ -21,11 +20,9 @@ from src.core.avisos.mail_service import MailSender
 from src.core.clinico import familiares as familiares_service
 from src.core.clinico.credenciales import asignar_contrasena_temporal, enviar_credenciales
 from src.core.clinico.acceso import es_medico_del_alta, filtro_pacientes_visibles, obtener_paciente_visible
-from src.core.clinico.cdss import validar_diagnosticos_presuntivos
-from src.core.clinico.diagnostico import validar_sospecha_familiar
 from src.core.clinico.service import obtener_patologia, sintoma_en_cache
 from src.core.common.errors import ApiError
-from src.core.enums import RolUsuario, TipoSospecha
+from src.core.enums import RolUsuario
 from src.core.models import Medico, Paciente, Usuario
 
 
@@ -34,23 +31,6 @@ def _duplicado(campo: str) -> ApiError:
         return ApiError(409, "DNI_DUPLICADO", "Ya existe un paciente con ese DNI", {"campo": "dni"})
     return ApiError(409, "MAIL_EN_USO", "Ya existe un usuario con ese mail", {"campo": "email"})
 
-
-def _validar_diagnostico(datos: dict, patologias, familiares) -> None:
-    if datos["tipo_sospecha"] == TipoSospecha.familiar:
-        valido, resultados = validar_sospecha_familiar(
-            patologias, [(f.nombre, f.parentesco, f.patologia.id if f.patologia else None) for f in familiares])
-        mensaje = "Para una sospecha familiar, cargá al familiar que tiene diagnosticada la patología sospechada."
-    else:
-        codigos = [s["snomed_code"] for s in datos["sintomas"]]
-        resultados = validar_diagnosticos_presuntivos(patologias, codigos)
-        valido = all(r.valido for r in resultados)
-        mensaje = "El diagnóstico presuntivo no es consistente con los síntomas del paciente."
-    if not valido:
-        raise ApiError(409, "DIAGNOSTICO_INCONSISTENTE", mensaje, {
-            "tipo_sospecha": datos["tipo_sospecha"].value,
-            "resultados": [{**asdict(r), "cardinales_presentes": list(r.cardinales_presentes),
-                            "secundarios_presentes": list(r.secundarios_presentes)} for r in resultados],
-        })
 
 
 def dar_de_alta(session: Session, datos: dict, medico: Usuario, mail: MailSender, url_ingreso: str,
@@ -66,7 +46,6 @@ def dar_de_alta(session: Session, datos: dict, medico: Usuario, mail: MailSender
 
     patologias = [obtener_patologia(session, i) for i in datos["patologia_ids"]]
     familiares = familiares_service.preparar_familiares(session, datos["familiares"])
-    _validar_diagnostico(datos, patologias, familiares)
 
     familiograma = None
     if not datos["sin_familiograma"]:

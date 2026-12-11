@@ -1,6 +1,6 @@
 from src.adapters import HttpClient, RespuestaInvalida
-from src.adapters.cdss.interfaz import PatologiaSugerida, PuntajePatologia, SugerenciaCdss, sin_sintomas
-
+from src.adapters.cdss.interfaz import (PatologiaCatalogo, PatologiaSugerida, PuntajePatologia, SintomaCatalogo,
+                                        SugerenciaCdss, sin_sintomas)
 
 class CdssReal:
     def __init__(self, http: HttpClient):
@@ -22,3 +22,14 @@ class CdssReal:
             )
         except (KeyError, TypeError, ValueError, AttributeError):
             raise RespuestaInvalida(self.http.modulo, {"motivo": "diagnostico"})
+
+    def catalogo(self) -> tuple[PatologiaCatalogo, ...]:
+        datos = self.http.get("patologias")
+        try:
+            return tuple(
+                PatologiaCatalogo(p["codigo"], p["nombre"], tuple(
+                    SintomaCatalogo(str(s["snomed_codigo"]), str(s["termino"]), bool(s["es_cardinal"]))
+                    for s in p["sintomas"]))
+                for p in datos)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise RespuestaInvalida(self.http.modulo, {"motivo": "patologias"})
