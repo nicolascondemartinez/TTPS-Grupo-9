@@ -5,10 +5,8 @@ import pytest
 from sqlalchemy import func, select, text
 
 from src.adapters import AdaptadorNoDisponible
-from src.adapters.cdss import PatologiaSugerida, PuntajePatologia, SugerenciaCdss
 from src.adapters.familiograma.mock import FamiliogramaMock
 from src.adapters.snomed import mock as s
-from src.core.clinico import cdss as cdss_service
 from src.core.clinico import familiares as familiares_service
 from src.core.enums import RolUsuario
 from src.core.models import Familiar, Medico, Paciente, Patologia, Usuario
@@ -154,38 +152,19 @@ def test_mail_repetido_aunque_cambien_mayusculas(api, medico, alta):
 
 # ---------- Diagnóstico presuntivo ----------
 
-def test_diagnostico_clinico_inconsistente_no_crea_nada(api, db, medico, alta, ids):
+def test_el_diagnostico_presuntivo_no_bloquea_el_alta(api, medico, alta, ids):
     r = post(api, medico, alta(patologia_ids=[ids["Fabry"], ids["Pompe"]]))  # sin síntomas de Pompe
-    assert r.status_code == 409
-    error = r.get_json()["error"]
-    assert error["codigo"] == "DIAGNOSTICO_INCONSISTENTE"
-    pompe = next(x for x in error["detalle"]["resultados"] if x["patologia"] == "Pompe")
-    assert pompe["valido"] is False and "no es consistente" in pompe["motivo"]
-    assert pacientes_creados(db) == (0, 0)
+    assert r.status_code == 201, r.get_json()
+    assert sorted(r.get_json()["patologias"]) == ["Fabry", "Pompe"]
 
 
 def familiar_con(patologia_id, nombre="Raúl Pérez", parentesco="progenitor", sexo="hombre"):
     return {"parentesco": parentesco, "nombre": nombre, "sexo": sexo, "sintomas": [], "patologia_id": patologia_id}
 
 
-def test_sospecha_familiar_sin_sintomas_con_un_familiar_diagnosticado(api, medico, alta, ids):
-    r = post(api, medico, alta(tipo_sospecha="familiar", sintomas=[], familiares=[familiar_con(ids["Fabry"])]))
-    assert r.status_code == 201, r.get_json()
-
-
-def test_sospecha_familiar_alcanza_con_una_de_las_patologias(api, medico, alta, ids):
-    """Sospecha familiar de Fabry (el hermano la tiene) y además Gaucher por sus propios motivos."""
-    r = post(api, medico, alta(tipo_sospecha="familiar", sintomas=[], patologia_ids=[ids["Fabry"], ids["Gaucher"]],
-                               familiares=[familiar_con(ids["Fabry"])]))
-    assert r.status_code == 201, r.get_json()
-
-
-def test_sospecha_familiar_sin_familiar_diagnosticado(api, db, medico, alta, ids):
+def test_sospecha_familiar_sin_familiar_diagnosticado_tambien_da_de_alta(api, medico, alta, ids):
     r = post(api, medico, alta(tipo_sospecha="familiar", sintomas=[], familiares=[familiar_con(ids["Gaucher"])]))
-    assert r.status_code == 409
-    [resultado] = r.get_json()["error"]["detalle"]["resultados"]
-    assert resultado["motivo"] == "Ningún familiar cargado tiene diagnóstico de Fabry."
-    assert pacientes_creados(db) == (0, 0)
+    assert r.status_code == 201, r.get_json()
 
 
 def test_patologia_inexistente(api, medico, alta):
@@ -292,49 +271,3 @@ def test_se_guardan_la_edad_y_si_fallecio(api, db, medico, alta):
     db.expire_all()
     [f] = db.get(Paciente, r.get_json()["id"]).familiares
     assert (f.edad, f.fallecido) == (70, True)
-
-# ---------- Diagnóstico con el CDSS (CDSS_MODE=real) ----------
-
-@pytest.fixture
-def cdss_real(monkeypatch):
-    monkeypatch.setenv("CDSS_MODE", "real")
-
-    def fijar(respuesta):  # una SugerenciaCdss o una excepción
-        class Falso:
-            def sugerir(self, codigos):
-                if isinstance(respuesta, Exception):
-                    raise respuesta
-                return respuesta
-        monkeypatch.setattr(cdss_service, "get_cdss", Falso)
-    return fijar
-
-
-SUGIERE_FABRY = SugerenciaCdss(True, "MAYOR_CANTIDAD_CARDINALES", (PatologiaSugerida("FABRY", "Enfermedad de Fabry"),),
-                               (PuntajePatologia("FABRY", 1, 1, 1),), None)
-NO_COMPATIBLE = SugerenciaCdss(False, "MAYOR_CANTIDAD_CARDINALES", (), (), "no compatible con patologías lisosomales")
-
-
-def test_con_cdss_la_patologia_sugerida_permite_el_alta(api, medico, alta, cdss_real):
-    cdss_real(SUGIERE_FABRY)
-    assert post(api, medico, alta()).status_code == 201
-
-
-def test_con_cdss_no_compatible_impide_el_alta(api, db, medico, alta, cdss_real):
-    cdss_real(NO_COMPATIBLE)
-    r = post(api, medico, alta())
-    assert r.status_code == 409 and r.get_json()["error"]["codigo"] == "DIAGNOSTICO_INCONSISTENTE"
-    assert "CDSS" in r.get_json()["error"]["detalle"]["resultados"][0]["motivo"]
-    assert pacientes_creados(db) == (0, 0)
-
-
-def test_con_cdss_caido_es_503_y_no_se_crea_nada(api, db, medico, alta, cdss_real):
-    cdss_real(AdaptadorNoDisponible("CDSS"))
-    r = post(api, medico, alta())
-    assert r.status_code == 503 and r.get_json()["error"]["codigo"] == "MODULO_NO_DISPONIBLE"
-    assert pacientes_creados(db) == (0, 0)
-
-
-def test_con_cdss_la_sospecha_familiar_no_lo_consulta(api, medico, alta, ids, cdss_real):
-    cdss_real(AdaptadorNoDisponible("CDSS"))  # si lo consultara, daría 503
-    r = post(api, medico, alta(tipo_sospecha="familiar", sintomas=[], familiares=[familiar_con(ids["Fabry"])]))
-    assert r.status_code == 201, r.get_json()

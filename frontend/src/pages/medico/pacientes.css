@@ -20,11 +20,7 @@
 .alta-paciente__opcion input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: #6d28d9; flex-shrink: 0; }
 .alta-paciente__opcion > span { display: flex; flex-direction: column; gap: 2px; }
 .alta-paciente__ayuda { font-size: 13px; color: var(--texto-suave); }
-.alta-paciente__diagnostico {
-  padding: 12px 14px; border: 1px solid #fecdd3; border-radius: var(--radio-campo); background: #fff1f2; font-size: 14px;
-}
 .alta-paciente__diagnostico ul { margin: 6px 0 0; padding-left: 18px; }
-.alta-paciente__invalido { color: #9f1239; }
 .alta-paciente__acciones { display: flex; justify-content: flex-end; gap: 12px; }
 .alta-paciente__familiograma {
   display: flex; flex-direction: column; gap: 8px; padding: 14px 16px;
@@ -50,6 +46,21 @@
   border: 1px solid #fed7aa; border-radius: var(--radio-campo); background: #fff7ed;
 }
 .alta-estudio__pompe-opcion { flex: none; border-color: #fed7aa; background: #fff7ed; }
+
+/* Recomendaciones al elegir síntomas: orientativas, no son errores. */
+.orientacion {
+  display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; font-size: 14px;
+  border: 1px solid #bcd6f1; border-radius: var(--radio-campo); background: #e7f1fb;
+}
+.orientacion p { margin: 0; }
+.orientacion__grupo { display: flex; flex-direction: column; gap: 6px; }
+.orientacion__sintomas { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.orientacion__sintoma {
+  border: 1px solid #bcd6f1; background: var(--blanco); border-radius: 999px; padding: 4px 12px;
+  font: inherit; font-size: 13px; cursor: pointer;
+}
+.orientacion__sintoma:hover:not(:disabled) { border-color: #6d28d9; }
+.orientacion__sintoma--cardinal { font-weight: 600; }
 
 /* Celular: una columna y botones a todo el ancho */
 @media (max-width: 820px) {

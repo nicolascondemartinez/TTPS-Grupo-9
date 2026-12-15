@@ -9,7 +9,7 @@ from src.core.clinico.validation import (
     validar_modificacion_patologia,
     validar_pedido_diagnostico,
 )
-from src.web.views.diagnostico_view import validacion_diagnostico_view
+from src.web.views.diagnostico_view import orientacion_view
 from src.web.views.patologia_view import patologia_view, patologias_view
 
 bp = Blueprint("patologias", __name__)
@@ -34,12 +34,12 @@ def crear():
     return patologia_view(clinico_service.crear_patologia(get_db(), nombre, cardinales, secundarios)), 201
 
 
-@bp.post("/patologias/validar-diagnostico")
+@bp.post("/patologias/orientar-sintomas")
 @require_permission("patologia_listar")
-def validar_diagnostico():
-    """Para que el formulario del médico muestre el motivo antes de guardar (el alta vuelve a validar)."""
+def orientar_sintomas():
+    """Recomendaciones para el formulario del médico al elegir síntomas: orienta, no valida ni bloquea el alta."""
     patologia_ids, codigos = validar_pedido_diagnostico(request.get_json(silent=True))
-    return validacion_diagnostico_view(clinico_service.validar_diagnostico_presuntivo(get_db(), patologia_ids, codigos))
+    return orientacion_view(clinico_service.orientar_sintomas_presuntivos(get_db(), patologia_ids, codigos))
 
 
 @bp.put("/patologias/<patologia_id>")

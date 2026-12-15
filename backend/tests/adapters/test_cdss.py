@@ -4,11 +4,14 @@ import pytest
 import requests
 
 from src.adapters import AdaptadorNoAutorizado, AdaptadorNoDisponible, HttpClient, RespuestaInvalida
-from src.adapters.cdss import MENSAJE_NO_COMPATIBLE, cdss_activo, get_cdss
+from src.adapters.cdss import get_cdss
 from src.adapters.cdss.mock import CdssMock
 from src.adapters.cdss.real import CdssReal
 
 URL = "https://cdss.test/api/v1"
+CATALOGO = [{"codigo": "FABRY", "nombre": "Enfermedad de Fabry", "sintomas": [
+    {"snomed_codigo": "247398009", "termino": "Dolor neuropático", "es_cardinal": True},
+    {"snomed_codigo": "29738008", "termino": "Proteinuria", "es_cardinal": False}]}]
 EMPATE = {
     "compatible": True, "estrategia": "MAYOR_CANTIDAD_CARDINALES",
     "patologias": [{"codigo": "FABRY", "nombre": "Enfermedad de Fabry"},
@@ -17,8 +20,9 @@ EMPATE = {
                 {"codigo": "GAUCHER", "puntaje": 1, "cardinales_coincidentes": 1, "sintomas_coincidentes": 1}],
     "mensaje": None,
 }
+MENSAJE_API = "no compatible con patologías lisosomales"
 NO_COMPATIBLE = {"compatible": False, "estrategia": "MAYOR_CANTIDAD_CARDINALES", "patologias": [],
-                 "ranking": [], "mensaje": MENSAJE_NO_COMPATIBLE}
+                 "ranking": [], "mensaje": MENSAJE_API}
 DOLOR, ESPLENOMEGALIA, PROTEINURIA = "247398009", "16294009", "29738008"
 
 
@@ -46,19 +50,6 @@ def entorno_limpio(monkeypatch):
         monkeypatch.delenv(var, raising=False)
 
 
-def test_por_defecto_es_mock_y_no_esta_activo():
-    assert isinstance(get_cdss(), CdssMock) and not cdss_activo()
-
-
-def test_modo_real_esta_activo_con_timeout_largo(monkeypatch):
-    monkeypatch.setenv("CDSS_MODE", "real")
-    monkeypatch.setenv("CDSS_API_URL", URL)
-    monkeypatch.setenv("CDSS_API_KEY", "clave")
-    cdss = get_cdss()
-    assert cdss_activo() and isinstance(cdss, CdssReal) and cdss.http.timeout == 60
-    assert cdss.http.session.headers["X-API-Key"] == "clave"
-
-
 def test_real_devuelve_las_patologias_empatadas():
     cdss, sesion = real()
     r = cdss.sugerir([DOLOR, ESPLENOMEGALIA, DOLOR])
@@ -71,7 +62,7 @@ def test_real_devuelve_las_patologias_empatadas():
 def test_real_no_compatible():
     cdss, _ = real(cuerpo=NO_COMPATIBLE)
     r = cdss.sugerir([PROTEINURIA])
-    assert not r.compatible and r.patologias == () and r.mensaje == MENSAJE_NO_COMPATIBLE
+    assert not r.compatible and r.patologias == () and r.mensaje == MENSAJE_API
 
 
 def test_real_sin_sintomas_no_llama():
@@ -105,4 +96,24 @@ def test_mock_empata_por_cardinales():
 
 def test_mock_sin_cardinal_no_es_compatible():
     r = CdssMock().sugerir([PROTEINURIA])
-    assert not r.compatible and r.mensaje == MENSAJE_NO_COMPATIBLE
+    assert not r.compatible and r.mensaje == None
+
+
+def test_real_catalogo():
+    cdss, sesion = real(cuerpo=CATALOGO)
+    [fabry] = cdss.catalogo()
+    assert fabry.codigo == "FABRY"
+    assert [(s.snomed_code, s.es_cardinal) for s in fabry.sintomas] == [(DOLOR, True), (PROTEINURIA, False)]
+    assert sesion.pedidos[0][:2] == ("GET", f"{URL}/patologias")
+
+
+def test_real_catalogo_sin_campos():
+    cdss, _ = real(cuerpo=[{"codigo": "FABRY"}])
+    with pytest.raises(RespuestaInvalida):
+        cdss.catalogo()
+
+
+def test_mock_catalogo_tiene_las_5_patologias_con_cardinal():
+    catalogo = CdssMock().catalogo()
+    assert [p.codigo for p in catalogo] == ["ASMD", "FABRY", "GAUCHER", "MPS1", "POMPE"]
+    assert all(any(s.es_cardinal for s in p.sintomas) for p in catalogo)

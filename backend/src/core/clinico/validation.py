@@ -87,7 +87,7 @@ def validar_alta_patologia(datos) -> tuple[str, list[dict], list[dict]]:
 
 def validar_pedido_diagnostico(datos) -> tuple[list[str], list[str]]:
     """{patologia_ids: [uuid, ...], sintomas: [código SNOMED, ...]} -> (ids sin repetir, códigos sin repetir).
-    `sintomas` puede venir vacía: el diagnóstico resulta inválido, no es un error del pedido."""
+    `sintomas` puede venir vacía: no hay síntomas que orientar todavía, no es un error del pedido."""
     datos = _cuerpo(datos)
     problemas = []
     ids, codigos = datos.get("patologia_ids"), datos.get("sintomas", [])
