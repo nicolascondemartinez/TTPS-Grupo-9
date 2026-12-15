@@ -6,7 +6,6 @@ Ejecución desde backend/:
 from __future__ import annotations
 
 import os
-import re
 import uuid
 from datetime import date, timedelta, timezone
 from decimal import Decimal
@@ -55,6 +54,35 @@ REGIONES_AR = {
     "Tierra del Fuego": "Patagonia",
 }
 
+GRUPO_CLINICO_PATOLOGIA = {
+    "Fabry": "Esfingolipidosis",
+    "Gaucher": "Esfingolipidosis",
+    "ASMD": "Esfingolipidosis",
+    "Pompe": "Glucogenosis",
+    "Mucopolisacaridosis 1": "Mucopolisacaridosis",
+}
+
+ORDEN_RANGO_ETARIO = {
+    "No aplica": 0,
+    "0 (< 1 año)": 1,
+    "1 - 12 años": 2,
+    "13 - 25 años": 3,
+    "26 - 45 años": 4,
+    "46 - 65 años": 5,
+    "66+ años": 6,
+}
+
+MESES_ES = {
+    1: "Enero", 2: "Febrero", 3: "Marzo", 4: "Abril",
+    5: "Mayo", 6: "Junio", 7: "Julio", 8: "Agosto",
+    9: "Septiembre", 10: "Octubre", 11: "Noviembre", 12: "Diciembre",
+}
+
+DIAS_SEMANA_ES = {
+    1: "Lunes", 2: "Martes", 3: "Miércoles", 4: "Jueves",
+    5: "Viernes", 6: "Sábado", 7: "Domingo",
+}
+
 
 def a_fecha_ar(serie_utc: pd.Series) -> pd.Series:
     """Convierte TIMESTAMPTZ a fecha local Argentina (UTC-3 fijo, sin depender de tzdata en Windows)."""
@@ -75,14 +103,6 @@ def clasificar_rango_etario(edad: int) -> str:
     if edad <= 65:
         return "46 - 65 años"
     return "66+ años"
-
-
-def extraer_genero(hc: str | None) -> str:
-    if isinstance(hc, str):
-        m = re.search(r"Sexo:\s*(Masculino|Femenino)", hc, re.IGNORECASE)
-        if m:
-            return m.group(1).capitalize()
-    return "No especificado"
 
 
 def clasificar_gen(simbolo: str) -> str:
@@ -116,11 +136,9 @@ def extraer_fuentes(engine) -> dict[str, pd.DataFrame]:
     """Extrae las tablas necesarias del esquema OLTP `public` en una sola conexión."""
     consultas = {
         "pacientes": """
-            SELECT p.usuario_id AS paciente_id, p.dni, u.apellido || ', ' || u.nombre AS nombre_completo,
-                   p.fecha_nacimiento, p.medico_alta_id, p.tipo_sospecha::text AS tipo_sospecha,
-                   p.historia_clinica, p.created_at
+            SELECT p.usuario_id AS paciente_id, p.fecha_nacimiento,
+                   p.medico_alta_id, p.tipo_sospecha::text AS tipo_sospecha, p.created_at
             FROM public.paciente p
-            JOIN public.usuario u ON u.id = p.usuario_id
             ORDER BY p.created_at, p.usuario_id
         """,
         "medicos": """
@@ -157,14 +175,26 @@ def extraer_fuentes(engine) -> dict[str, pd.DataFrame]:
             ORDER BY paciente_id, patologia_id
         """,
         "analisis_genes": """
+            WITH patologias_por_analisis AS (
+                SELECT analisis_id,
+                       COUNT(DISTINCT patologia_id) AS cant_patologias,
+                       MIN(patologia_id::text) AS unica_patologia_id
+                FROM public.analisis_patologia
+                GROUP BY analisis_id
+            )
             SELECT a.id AS analisis_id, a.estudio_id, e.paciente_id, e.medico_id,
                    a.numero AS ronda, a.resultado::text AS resultado, a.solicitado_at,
-                   ap.patologia_id, ag.gen_id, ag.origen::text AS origen_gen
+                   COALESCE(pa.cant_patologias, 0) AS cant_patologias,
+                   CASE
+                       WHEN pa.cant_patologias = 1 THEN pa.unica_patologia_id
+                       ELSE NULL
+                   END AS patologia_id,
+                   ag.gen_id, ag.origen::text AS origen_gen
             FROM public.analisis a
             JOIN public.estudio e ON e.id = a.estudio_id
-            JOIN public.analisis_patologia ap ON ap.analisis_id = a.id
             JOIN public.analisis_gen ag ON ag.analisis_id = a.id
-            ORDER BY a.solicitado_at, a.id, ap.patologia_id, ag.gen_id
+            LEFT JOIN patologias_por_analisis pa ON pa.analisis_id = a.id
+            ORDER BY a.solicitado_at, a.id, ag.gen_id
         """,
         "vinculos": """
             SELECT usuario_id AS paciente_id, medico_alta_id AS medico_id,
@@ -228,7 +258,6 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
     if not df_pac.empty:
         df_pac["fecha_alta"] = a_fecha_ar(df_pac["created_at"])
         df_pac["fecha_nacimiento"] = pd.to_datetime(df_pac["fecha_nacimiento"]).dt.date
-        df_pac["genero"] = df_pac["historia_clinica"].apply(extraer_genero)
         df_pac["edad_alta"] = [
             fa.year - fn.year - ((fa.month, fa.day) < (fn.month, fn.day))
             for fa, fn in zip(df_pac["fecha_alta"], df_pac["fecha_nacimiento"])
@@ -237,7 +266,6 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
     else:
         df_pac["fecha_alta"] = pd.Series(dtype="object")
         df_pac["fecha_nacimiento"] = pd.Series(dtype="object")
-        df_pac["genero"] = pd.Series(dtype="object")
         df_pac["edad_alta"] = pd.Series(dtype="int64")
         df_pac["rango_etario"] = pd.Series(dtype="object")
 
@@ -248,16 +276,13 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
     df_tur["fecha_evento"] = a_fecha_ar(df_tur["fecha_hora"]) if not df_tur.empty else pd.Series(dtype="object")
 
     # --- 1. Dimensiones con claves subrogadas enteras ---
-    # 1.1 dim_paciente (0 = No aplica)
+    # 1.1 dim_paciente (0 = No aplica; seudonimizada sin PII)
     dim_paciente_rows = [{
         "paciente_key": 0,
         "paciente_id": None,
-        "dni": "No aplica",
-        "nombre_completo": "No aplica",
-        "fecha_nacimiento": None,
         "edad_alta": None,
         "rango_etario": "No aplica",
-        "genero": "No aplica",
+        "rango_etario_orden": ORDEN_RANGO_ETARIO["No aplica"],
         "tipo_sospecha": "No aplica",
     }]
     paciente_key_map: dict[str, int] = {}
@@ -269,16 +294,14 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
         dim_paciente_rows.append({
             "paciente_key": idx,
             "paciente_id": pid,
-            "dni": row.dni,
-            "nombre_completo": row.nombre_completo,
-            "fecha_nacimiento": row.fecha_nacimiento,
             "edad_alta": int(row.edad_alta),
             "rango_etario": row.rango_etario,
-            "genero": row.genero,
+            "rango_etario_orden": ORDEN_RANGO_ETARIO.get(row.rango_etario, 99),
             "tipo_sospecha": row.tipo_sospecha,
         })
     dim_paciente = pd.DataFrame(dim_paciente_rows)
     dim_paciente["edad_alta"] = dim_paciente["edad_alta"].astype("Int64")
+    dim_paciente["rango_etario_orden"] = dim_paciente["rango_etario_orden"].astype("int64")
 
     # 1.2 dim_medico (0 = No aplica)
     dim_medico_rows = [{
@@ -305,7 +328,7 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
         })
     dim_medico = pd.DataFrame(dim_medico_rows)
 
-    # 1.3 dim_patologia (0 = No aplica)
+    # 1.3 dim_patologia (0 = No aplica, último = Varias patologías)
     dim_patologia_rows = [{
         "patologia_key": 0,
         "patologia_id": None,
@@ -319,9 +342,16 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
         dim_patologia_rows.append({
             "patologia_key": idx,
             "patologia_id": pid,
-            "grupo_clinico": "Enfermedad lisosomal",
+            "grupo_clinico": GRUPO_CLINICO_PATOLOGIA.get(str(row.patologia), "Enfermedad lisosomal"),
             "patologia": row.patologia,
         })
+    patologia_key_varias = len(dim_patologia_rows)
+    dim_patologia_rows.append({
+        "patologia_key": patologia_key_varias,
+        "patologia_id": None,
+        "grupo_clinico": "Múltiples patologías",
+        "patologia": "Varias patologías",
+    })
     dim_patologia = pd.DataFrame(dim_patologia_rows)
 
     # 1.4 dim_gen (0 = No aplica)
@@ -418,18 +448,29 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
         return tipo_evento_key_map[clave]
 
     # Mapas auxiliares para enriquecer contexto en fact_exoma sin romper estrella
-    patologia_principal_por_pac: dict[str, int] = {}
     patologias_por_pac: dict[str, list[int]] = {}
     for row in df_pac_pat.itertuples(index=False):
         pid = str(row.paciente_id)
         pkey = patologia_key_map.get(str(row.patologia_id), 0)
         patologias_por_pac.setdefault(pid, []).append(pkey)
-        if pid not in patologia_principal_por_pac:
-            patologia_principal_por_pac[pid] = pkey
+
+    patologia_contexto_por_pac: dict[str, int] = {}
+    for pid, pkeys in patologias_por_pac.items():
+        unicas = sorted(set(k for k in pkeys if k > 0))
+        if len(unicas) == 1:
+            patologia_contexto_por_pac[pid] = unicas[0]
+        elif len(unicas) > 1:
+            patologia_contexto_por_pac[pid] = patologia_key_varias
+        else:
+            patologia_contexto_por_pac[pid] = 0
 
     ubicacion_por_estudio: dict[str, int] = {}
     for row in df_tur.itertuples(index=False):
-        ubicacion_por_estudio[str(row.estudio_id)] = ubicacion_key_map.get(str(row.centro_id), 0)
+        if str(row.estado) != "cancelado":
+            ubicacion_por_estudio[str(row.estudio_id)] = ubicacion_key_map.get(str(row.centro_id), 0)
+    for row in df_tur.itertuples(index=False):
+        if str(row.estado) == "asistido":
+            ubicacion_por_estudio[str(row.estudio_id)] = ubicacion_key_map.get(str(row.centro_id), 0)
 
     # --- 2. Construcción de la tabla de hechos central `fact_exoma` ---
     hechos: list[dict] = []
@@ -449,6 +490,8 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
         turno_id: str | None = None,
         es_alta_patologia: int = 0,
         es_analisis_gen: int = 0,
+        es_analisis_finalizado: int = 0,
+        es_positivo: int = 0,
         es_vinculo_medico: int = 0,
         es_extraccion: int = 0,
         es_inasistencia: int = 0,
@@ -473,6 +516,8 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
             "turno_id": str(turno_id) if turno_id else None,
             "es_alta_patologia": es_alta_patologia,
             "es_analisis_gen": es_analisis_gen,
+            "es_analisis_finalizado": es_analisis_finalizado,
+            "es_positivo": es_positivo,
             "es_vinculo_medico": es_vinculo_medico,
             "es_extraccion": es_extraccion,
             "es_inasistencia": es_inasistencia,
@@ -507,27 +552,41 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
             fecha=row.fecha_evento,
             paciente_id=pid,
             medico_id=str(row.medico_id),
-            patologia_key=patologia_principal_por_pac.get(pid, 0),
+            patologia_key=patologia_contexto_por_pac.get(pid, 0),
             gen_key=0,
             ubicacion_key=0,
             tipo_evento_key=te_key,
             es_vinculo_medico=1,
         )
 
-    # 2.3 Eventos de análisis bioinformático (patología x gen x origen)
+    # 2.3 Eventos de análisis bioinformático (1 fila por analisis x gen, sin producto cartesiano)
     for row in df_an_gen.itertuples(index=False):
         te_key = _get_tipo_evento_key("Bioinformática", "analisis_gen", str(row.origen_gen))
+        cant_pat = int(row.cant_patologias or 0)
+        if cant_pat == 1 and pd.notna(row.patologia_id):
+            pat_key = patologia_key_map.get(str(row.patologia_id), 0)
+        elif cant_pat > 1:
+            pat_key = patologia_key_varias
+        else:
+            pat_key = 0
+
+        res = str(row.resultado).lower() if pd.notna(row.resultado) else None
+        finalizado = 1 if res in {"positivo", "negativo"} else 0
+        positivo = 1 if res == "positivo" else 0
+
         _agregar_hecho(
             fecha=row.fecha_evento,
             paciente_id=str(row.paciente_id),
             medico_id=str(row.medico_id),
-            patologia_key=patologia_key_map.get(str(row.patologia_id), 0),
+            patologia_key=pat_key,
             gen_key=gen_key_map.get(str(row.gen_id), 0),
             ubicacion_key=ubicacion_por_estudio.get(str(row.estudio_id), 0),
             tipo_evento_key=te_key,
             estudio_id=str(row.estudio_id),
             analisis_id=str(row.analisis_id),
             es_analisis_gen=1,
+            es_analisis_finalizado=finalizado,
+            es_positivo=positivo,
         )
 
     # 2.4 Eventos financieros (pagos)
@@ -538,7 +597,7 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
             fecha=row.fecha_evento,
             paciente_id=pid,
             medico_id=str(row.medico_id),
-            patologia_key=patologia_principal_por_pac.get(pid, 0),
+            patologia_key=patologia_contexto_por_pac.get(pid, 0),
             gen_key=0,
             ubicacion_key=ubicacion_por_estudio.get(str(row.estudio_id), 0),
             tipo_evento_key=te_key,
@@ -556,7 +615,7 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
             fecha=row.fecha_evento,
             paciente_id=pid,
             medico_id=str(row.medico_id),
-            patologia_key=patologia_principal_por_pac.get(pid, 0),
+            patologia_key=patologia_contexto_por_pac.get(pid, 0),
             gen_key=0,
             ubicacion_key=ubicacion_key_map.get(str(row.centro_id), 0),
             tipo_evento_key=te_key,
@@ -572,7 +631,7 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
         est_ant = row.estado_anterior
         est_nvo = row.estado_nuevo
         ub_key = ubicacion_por_estudio.get(str(row.estudio_id), 0)
-        pat_key = patologia_principal_por_pac.get(pid, 0)
+        pat_key = patologia_contexto_por_pac.get(pid, 0)
 
         if est_ant == "en_viaje_a_corea" and est_nvo == "pagado":
             te_key = _get_tipo_evento_key("Operaciones y Logística", "remuestreo", "Muestra desnaturalizada")
@@ -610,22 +669,27 @@ def construir_modelo_estrella(fuentes: dict[str, pd.DataFrame]) -> dict[str, pd.
         "trimestre_num": rango_fechas.quarter.astype("int64"),
         "trimestre": rango_fechas.year.astype(str) + "-T" + rango_fechas.quarter.astype(str),
         "mes_num": rango_fechas.month.astype("int64"),
+        "mes_nombre": [MESES_ES[m] for m in rango_fechas.month],
         "anio_mes": rango_fechas.strftime("%Y-%m"),
         "anio_mes_orden": (rango_fechas.year * 100 + rango_fechas.month).astype("int64"),
+        "dia_semana_num": (rango_fechas.dayofweek + 1).astype("int64"),
+        "dia_semana": [DIAS_SEMANA_ES[d + 1] for d in rango_fechas.dayofweek],
     })
 
     columnas_fact = [
         "hecho_id", "fecha_key", "paciente_key", "medico_key", "patologia_key",
         "gen_key", "ubicacion_key", "tipo_evento_key", "estudio_id", "analisis_id",
-        "turno_id", "es_alta_patologia", "es_analisis_gen", "es_vinculo_medico",
-        "es_extraccion", "es_inasistencia", "es_remuestreo", "es_envio_corea",
-        "es_pago_perdido", "monto_usd", "descuento_usd",
+        "turno_id", "es_alta_patologia", "es_analisis_gen", "es_analisis_finalizado",
+        "es_positivo", "es_vinculo_medico", "es_extraccion", "es_inasistencia",
+        "es_remuestreo", "es_envio_corea", "es_pago_perdido", "monto_usd",
+        "descuento_usd",
     ]
     fact_exoma = pd.DataFrame(hechos, columns=columnas_fact)
     for col_int in [
         "hecho_id", "fecha_key", "paciente_key", "medico_key", "patologia_key",
         "gen_key", "ubicacion_key", "tipo_evento_key", "es_alta_patologia",
-        "es_analisis_gen", "es_vinculo_medico", "es_extraccion", "es_inasistencia",
+        "es_analisis_gen", "es_analisis_finalizado", "es_positivo",
+        "es_vinculo_medico", "es_extraccion", "es_inasistencia",
         "es_remuestreo", "es_envio_corea", "es_pago_perdido",
     ]:
         fact_exoma[col_int] = fact_exoma[col_int].astype("int64")
