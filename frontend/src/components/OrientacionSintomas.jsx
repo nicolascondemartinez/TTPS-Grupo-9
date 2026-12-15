@@ -26,7 +26,7 @@ export default function OrientacionSintomas({ orientacion, sintomas = [], notasF
       {ajenos.length > 0 && (
         <p>
           {lista(ajenos.map(terminoDe))} no {ajenos.length === 1 ? 'figura' : 'figuran'} entre los síntomas de{' '}
-          {lista(patologias.map((p) => p.patologia))}. Es solo una referencia.
+          {lista(patologias.map((p) => p.patologia))}.
         </p>
       )}
       {patologias.map((p) => {
@@ -34,7 +34,7 @@ export default function OrientacionSintomas({ orientacion, sintomas = [], notasF
         return (
           <div key={p.patologia_id ?? p.patologia} className="orientacion__grupo">
             <p>
-              <strong>{p.patologia}</strong>: ya cargaste {plural(p.cardinales_presentes.length, 'síntoma cardinal', 'síntomas cardinales')}
+              <strong>{p.patologia}</strong>: cargaste {plural(p.cardinales_presentes.length, 'síntoma cardinal', 'síntomas cardinales')}
               {' '}y {plural(p.secundarios_presentes.length, 'secundario', 'secundarios')}.
             </p>
             {faltan.length > 0 && (
